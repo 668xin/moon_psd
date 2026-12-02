@@ -92,12 +92,10 @@ pub fn ChannelData::decode(
   let decoded = match compression {
     @spec.Compression::Raw => decode_raw(body, expected)
     @spec.Compression::Rle => decode_rle(body, height, row, is_psb)
-    @spec.Compression::Zip | @spec.Compression::ZipPrediction =>
-      Err(
-        @error.PsdError::Malformed(
-          "channel: ZIP decoding is not implemented yet",
-        ),
-      )
+    @spec.Compression::Zip =>
+      decode_zip(body, expected, width, height, depth, false)
+    @spec.Compression::ZipPrediction =>
+      decode_zip(body, expected, width, height, depth, true)
   }
   match decoded {
     Err(e) => Err(e)
@@ -265,12 +263,9 @@ pub fn encode(
   match compression {
     @spec.Compression::Raw => Ok(encode_raw(raw))
     @spec.Compression::Rle => encode_rle(raw, width, height, depth, is_psb)
-    @spec.Compression::Zip | @spec.Compression::ZipPrediction =>
-      Err(
-        @error.PsdError::Malformed(
-          "channel: ZIP encoding is not implemented yet",
-        ),
-      )
+    @spec.Compression::Zip => Ok(encode_zip(raw, width, height, depth, false))
+    @spec.Compression::ZipPrediction =>
+      Ok(encode_zip(raw, width, height, depth, true))
   }
 }
 

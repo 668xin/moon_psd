@@ -341,3 +341,124 @@ test "encode_dispatch_raw" {
   }
   inspect(encoded == @channel.encode_raw(raw), content="true")
 }
+
+///|
+/// ZIP 往返：压缩方式 2，解压后与原始样本一致。
+test "zip_roundtrip" {
+  let raw = b"\x00\x10\x20\x30\x40\x50"
+  let encoded = @channel.encode_zip(raw, 3, 2, @spec.Depth::Bit8, false)
+  inspect(encoded[0] == b'\x00' && encoded[1] == b'\x02', content="true")
+  let decoded = expect_ok(encoded, 3, 2, @spec.Depth::Bit8, false)
+  inspect(decoded.compression(), content="Zip")
+  inspect(decoded.bytes() == raw, content="true")
+}
+
+///|
+/// 带预测的 ZIP 往返（8 位）。
+test "zip_prediction_roundtrip_bit8" {
+  let raw = b"\x0A\x0C\x0F\xFF\xFE\xFD"
+  let encoded = @channel.encode_zip(raw, 3, 2, @spec.Depth::Bit8, true)
+  inspect(encoded[0] == b'\x00' && encoded[1] == b'\x03', content="true")
+  let decoded = expect_ok(encoded, 3, 2, @spec.Depth::Bit8, false)
+  inspect(decoded.compression(), content="ZipPrediction")
+  inspect(decoded.bytes() == raw, content="true")
+}
+
+///|
+/// 预测按行独立：每行第一个样本不做 delta。
+test "zip_prediction_forward_delta_bit8" {
+  let encoded = @channel.encode_zip(
+    b"\x0A\x0C\x0F",
+    3,
+    1,
+    @spec.Depth::Bit8,
+    true,
+  )
+  let payload = @zlib.decompress(encoded[2:]) catch {
+    e => abort("zlib decode failed: \{e}")
+  }
+  inspect(payload == b"\x0A\x02\x03", content="true")
+}
+
+///|
+/// 16 位预测按样本相加，不能拆成字节相加（否则丢掉进位）。
+test "zip_prediction_roundtrip_bit16" {
+  let raw = concat([u16(100), u16(250), u16(251), u16(65535), u16(0)])
+  let encoded = @channel.encode_zip(raw, 5, 1, @spec.Depth::Bit16, true)
+  let payload = @zlib.decompress(encoded[2:]) catch {
+    e => abort("zlib decode failed: \{e}")
+  }
+  let expected = concat([u16(100), u16(150), u16(1), u16(65284), u16(1)])
+  inspect(payload == expected, content="true")
+  let decoded = expect_ok(encoded, 5, 1, @spec.Depth::Bit16, false)
+  inspect(decoded.bytes() == raw, content="true")
+}
+
+///|
+/// 32 位浮点预测按 32 位整数位型做 delta。
+test "zip_prediction_roundtrip_bit32" {
+  let raw = concat([u32(0x3F800000), u32(0x3FC00000), u32(0x00000000)])
+  let encoded = @channel.encode_zip(raw, 3, 1, @spec.Depth::Bit32, true)
+  let payload = @zlib.decompress(encoded[2:]) catch {
+    e => abort("zlib decode failed: \{e}")
+  }
+  let expected = concat([u32(0x3F800000), u32(0x00400000), u32(0xC0400000)])
+  inspect(payload == expected, content="true")
+  let decoded = expect_ok(encoded, 3, 1, @spec.Depth::Bit32, false)
+  inspect(decoded.bytes() == raw, content="true")
+}
+
+///|
+/// 解压结果少于声明尺寸：报错，而不是补零。
+test "zip_output_size_mismatch" {
+  let encoded = @channel.encode_zip(b"\x01\x02", 2, 1, @spec.Depth::Bit8, false)
+  let message = expect_error(encoded, 4, 1, @spec.Depth::Bit8, false)
+  inspect(
+    message,
+    content="malformed structure: channel: zlib produced 2 byte(s), expected 4",
+  )
+}
+
+///|
+/// 解压结果超过声明尺寸：由 `max_output_bytes` 拦住，防解压炸弹。
+test "zip_output_limit" {
+  let encoded = @channel.encode_zip(
+    b"\x01\x02\x03\x04",
+    4,
+    1,
+    @spec.Depth::Bit8,
+    false,
+  )
+  let message = expect_error(encoded, 2, 1, @spec.Depth::Bit8, false)
+  inspect(
+    message.has_prefix(
+      "malformed structure: channel: zlib: OutputLimitExceeded",
+    ),
+    content="true",
+  )
+}
+
+///|
+/// 非法 zlib 流。
+test "zip_invalid_stream" {
+  let data = concat([u16(2), b"not a zlib stream"])
+  let message = expect_error(data, 1, 1, @spec.Depth::Bit8, false)
+  inspect(
+    message.has_prefix("malformed structure: channel: zlib:"),
+    content="true",
+  )
+}
+
+///|
+/// 统一的 `encode` 入口分发到 ZIP。
+test "encode_dispatch_zip" {
+  let raw = b"\x01\x02\x03\x04"
+  let encoded = match
+    @channel.encode(raw, 4, 1, @spec.Depth::Bit8, false, @spec.Compression::Zip) {
+    Err(e) => abort("encode failed: \{e}")
+    Ok(v) => v
+  }
+  inspect(encoded[1] == b'\x02', content="true")
+  let decoded = expect_ok(encoded, 4, 1, @spec.Depth::Bit8, false)
+  inspect(decoded.bytes() == raw, content="true")
+}

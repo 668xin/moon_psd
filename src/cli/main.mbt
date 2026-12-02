@@ -40,6 +40,13 @@ fn main {
     }
     let show_tags = args.length() >= 3 && args[2] == "--tags"
     cmd_layers(args[1], show_tags)
+  } else if command == "channels" {
+    if args.length() < 2 {
+      println("error: channels 需要一个文件路径")
+      print_usage()
+      return
+    }
+    cmd_channels(args[1])
   } else if command == "help" || command == "--help" || command == "-h" {
     print_usage()
   } else {
@@ -206,6 +213,158 @@ fn cmd_layers(path : String, show_tags : Bool) -> Unit {
     println("图层树（自下而上）")
     print_layer_nodes(tree.roots(), 0, show_tags)
   }
+}
+
+///|
+/// `channels`：解码每层的颜色与透明通道，打印压缩方式与样本统计。
+///
+/// 蒙版通道（-2 / -3）的尺寸来自蒙版矩形而不是图层矩形，留给 S4 接入。
+fn cmd_channels(path : String) -> Unit {
+  let data = read_file(path)
+  println("moon_psd channels")
+  println("")
+  println("文件      \{path}")
+  let layout = match @header.SectionLayout::parse(data) {
+    Err(e) => {
+      println("解析失败  \{e}")
+      return
+    }
+    Ok(l) => l
+  }
+  let header = match @header.FileHeader::parse(data) {
+    Err(e) => {
+      println("文件头解析失败  \{e}")
+      return
+    }
+    Ok(h) => h
+  }
+  let section = layout.layer_and_mask.slice(data)
+  let info = match
+    @layer.LayerAndMask::parse(
+      section,
+      header.is_psb(),
+      layout.layer_and_mask.offset,
+    ) {
+    Err(e) => {
+      println("图层解析失败  \{e}")
+      return
+    }
+    Ok(v) => v
+  }
+  println("格式      \{if header.is_psb() { "PSB" } else { "PSD" }}")
+  println("画布      \{header.width} × \{header.height}")
+  println("位深      \{header.depth}")
+  println("")
+  let layer_info = info.layer_info()
+  let mut printed = false
+  for record in layer_info.layers() {
+    if record.channel_count() == 0 {
+      continue
+    }
+    printed = true
+    let width = record.rect().width()
+    let height = record.rect().height()
+    println("\{record.display_name()}  \{record.rect().describe()}")
+    for channel in record.channels() {
+      let id = channel.id()
+      if id == @spec.channel_id_user_mask || id == @spec.channel_id_real_mask {
+        println(
+          "  \{pad_right(channel.label(), 13)}  蒙版通道，由 S4 解析",
+        )
+        continue
+      }
+      let raw = match layer_info.channel_data(channel) {
+        None => {
+          println(
+            "  \{pad_right(channel.label(), 13)}  通道数据定位失败",
+          )
+          continue
+        }
+        Some(b) => b
+      }
+      let decoded = match
+        @channel.ChannelData::decode(
+          raw,
+          width,
+          height,
+          header.depth,
+          header.is_psb(),
+        ) {
+        Err(e) => {
+          println("  \{pad_right(channel.label(), 13)}  解码失败  \{e}")
+          continue
+        }
+        Ok(v) => v
+      }
+      println(
+        "  \{pad_right(channel.label(), 13)}  \{pad_right("\{decoded.compression()}", 13)}  \{pad_right("\{width}×\{height}", 11)}  \{pad_left(decoded.bytes().length().to_string(), 8)} 字节  \{sample_summary(decoded)}",
+      )
+    }
+    println("")
+  }
+  if !printed {
+    println("（没有可解码的图层通道）")
+  }
+}
+
+///|
+/// 样本范围与均值。32 位浮点通道可能超出 [0, 1]，按原值统计。
+fn sample_summary(data : @channel.ChannelData) -> String {
+  if data.sample_count() == 0 {
+    return "（无样本）"
+  }
+  let mut minimum = 0.0
+  let mut maximum = 0.0
+  let mut sum = 0.0
+  let mut first = true
+  for r in 0..<data.height() {
+    for c in 0..<data.width() {
+      match data.sample_at(r, c) {
+        None => ()
+        Some(value) => {
+          if first {
+            minimum = value
+            maximum = value
+            first = false
+          } else {
+            if value < minimum {
+              minimum = value
+            }
+            if value > maximum {
+              maximum = value
+            }
+          }
+          sum = sum + value
+        }
+      }
+    }
+  }
+  "min \{fmt3(minimum)}  max \{fmt3(maximum)}  mean \{fmt3(sum / data.sample_count().to_double())}"
+}
+
+///|
+/// 保留 3 位小数的定点输出。
+///
+/// 32 位浮点通道可能是极大的 HDR 值，先夹到 ±10^6 再换算，避免 `to_int` 溢出。
+fn fmt3(value : Double) -> String {
+  let clamped = if value < -1000000.0 {
+    -1000000.0
+  } else if value > 1000000.0 {
+    1000000.0
+  } else {
+    value
+  }
+  let scaled = if clamped >= 0.0 {
+    (clamped * 1000.0 + 0.5).to_int()
+  } else {
+    (clamped * 1000.0 - 0.5).to_int()
+  }
+  let sign = if scaled < 0 { "-" } else { "" }
+  let magnitude = if scaled < 0 { -scaled } else { scaled }
+  let whole = magnitude / 1000
+  let fraction = magnitude % 1000
+  let pad = if fraction < 10 { "00" } else if fraction < 100 { "0" } else { "" }
+  "\{sign}\{whole}.\{pad}\{fraction}"
 }
 
 ///|
@@ -386,10 +545,14 @@ fn print_usage() -> Unit {
   )
   println("  layers <文件>  打印图层树与每层摘要")
   println("    --tags       额外展开每层的附加信息块")
+  println(
+    "  channels <文件> 解码图层通道并打印压缩方式与样本统计",
+  )
   println("  help           显示本说明")
   println("")
   println("示例：")
   println("  moon run src/cli --target js -- info sample.psd")
   println("  moon run src/cli --target js -- layers sample.psd")
   println("  moon run src/cli --target js -- layers sample.psd --tags")
+  println("  moon run src/cli --target js -- channels sample.psd")
 }
