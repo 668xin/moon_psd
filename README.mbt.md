@@ -2,6 +2,8 @@
 
 PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang.com/) 实现。
 
+仓库：[GitHub](https://github.com/668xin/moon_psd) · [Gitee](https://gitee.com/aoliaoxiaoxin/moon_psd)
+
 > 状态：**S0 + S1 + S2 已完成**。文件头、四分区、色彩模式数据、图像资源块、
 > 图层记录与图层树已可解析，`info` / `layers` 命令能对真实 PSD/PSB 文件打印
 > 容器信息与图层层级。125 个测试，`check --deny-warn` 零警告。后续按 S3–S8

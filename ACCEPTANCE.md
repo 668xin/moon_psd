@@ -10,10 +10,10 @@
 | # | 标准 | 验证命令 | 当前结果 |
 |---|---|---|---|
 | 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ✅ 5,761 行，全部 `.mbt`；Python 仅用于离线差分脚本 |
-| 2 | 仓库公开、提交记录清晰 | `git log --oneline` | 🟡 Gitee 已公开，语义化提交；GitHub 镜像待建 |
+| 2 | 仓库公开、提交记录清晰 | `git log --oneline` | ✅ Gitee + GitHub 双远程同步，语义化提交 |
 | 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 12 个包单向依赖，零警告 |
 | 4 | README 目标/安装/用法/示例可复现 | 按 `README.mbt.md` 逐条执行 | ✅ 含真实输出示例 |
-| 5 | CI 覆盖检查、构建、测试 | `.github/workflows/ci.yml` | 🟡 配置就绪，待推 GitHub 后出首条绿灯 |
+| 5 | CI 覆盖检查、构建、测试 | `.github/workflows/ci.yml` | 🟡 配置就绪，已推 GitHub，等待首条 CI 结果 |
 | 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` | ✅ 对 12 个真实样本可用 |
 | 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 125/125 通过（S2 末） |
 | 8 | 发布到 mooncakes.io | `moon publish` | ⬜ 待 S2 后发布首个可用版本 |
