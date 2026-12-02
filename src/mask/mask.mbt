@@ -1,0 +1,200 @@
+///|
+/// 图层蒙版的像素化结果。
+///
+/// 蒙版通道（`-2` 用户蒙版 / `-3` 真实用户蒙版）的尺寸取**蒙版矩形**，
+/// 不是图层矩形；按图层矩形解码会读错行长度。
+///
+/// 取值语义：样本按位深归一化到 [0, 1]，1 表示完全显示；反相取 `1 - value`；
+/// 停用时恒为 1；矩形为空或只有蒙版头时一律取默认颜色（0 或 255）。
+/// 蒙版矩形按规范是**文档绝对坐标**，`is_relative` 在实测文件里不改变矩形语义。
+pub struct MaskPixels {
+  rect : @layer.LayerRect
+  data : @channel.ChannelData?
+  inverted : Bool
+  disabled : Bool
+  default_color : Double
+}
+
+///|
+/// 构造一个蒙版。
+///
+/// `data` 为 `None` 表示没有通道像素（空蒙版），此时整层取默认颜色。
+pub fn MaskPixels::new(
+  rect : @layer.LayerRect,
+  data : @channel.ChannelData?,
+  inverted : Bool,
+  disabled : Bool,
+  default_color : Double,
+) -> MaskPixels {
+  { rect, data, inverted, disabled, default_color, }
+}
+
+///|
+/// 是否有真实的通道像素。
+pub fn MaskPixels::has_pixels(self : MaskPixels) -> Bool {
+  match self.data {
+    Some(_) => true
+    None => false
+  }
+}
+
+///|
+/// 矩形外的取值：默认颜色，反相时取补。
+fn fallback_value(mask : MaskPixels) -> Double {
+  let value = mask.default_color
+  let clamped = if value < 0.0 {
+    0.0
+  } else if value > 1.0 {
+    1.0
+  } else {
+    value
+  }
+  if mask.inverted {
+    1.0 - clamped
+  } else {
+    clamped
+  }
+}
+
+///|
+/// 按文档绝对坐标取蒙版值。
+pub fn MaskPixels::sample(
+  self : MaskPixels,
+  row : Int32,
+  col : Int32,
+) -> Double {
+  if self.disabled {
+    return 1.0
+  }
+  if self.rect.is_empty() {
+    return fallback_value(self)
+  }
+  if row < self.rect.top() ||
+    row >= self.rect.bottom() ||
+    col < self.rect.left() ||
+    col >= self.rect.right() {
+    return fallback_value(self)
+  }
+  match self.data {
+    None => fallback_value(self)
+    Some(data) =>
+      match data.sample_at(row - self.rect.top(), col - self.rect.left()) {
+        None => fallback_value(self)
+        Some(value) => if self.inverted { 1.0 - value } else { value }
+      }
+  }
+}
+
+///|
+/// 按图层局部坐标取蒙版值：先把局部坐标加上图层矩形左上角换算成文档坐标。
+pub fn MaskPixels::sample_local(
+  self : MaskPixels,
+  layer : @layer.LayerRect,
+  row : Int32,
+  col : Int32,
+) -> Double {
+  self.sample(layer.top() + row, layer.left() + col)
+}
+
+///|
+/// 蒙版矩形内的样本数。
+pub fn MaskPixels::sample_count(self : MaskPixels) -> Int64 {
+  if self.rect.is_empty() {
+    return 0L
+  }
+  self.rect.width().to_int64() * self.rect.height().to_int64()
+}
+
+///|
+/// 蒙版矩形内的平均取值。用于 CLI 摘要与合成诊断。
+pub fn MaskPixels::coverage_mean(self : MaskPixels) -> Double {
+  let count = self.sample_count()
+  if count == 0L {
+    return fallback_value(self)
+  }
+  let mut sum = 0.0
+  for row in 0..<self.rect.height() {
+    for col in 0..<self.rect.width() {
+      sum = sum + self.sample(self.rect.top() + row, self.rect.left() + col)
+    }
+  }
+  sum / count.to_double()
+}
+
+///|
+/// 从图层记录里找出蒙版通道。
+///
+/// 规范里 `-3` 是「真实用户蒙版」（用户蒙版与矢量蒙版同时存在时才会出现），
+/// 因此优先用它；没有 `-3` 时回退到 `-2`。
+fn find_mask_channel(record : @layer.LayerRecord) -> @layer.LayerChannel? {
+  let mut fallback : @layer.LayerChannel? = None
+  for channel in record.channels() {
+    if channel.id() == @spec.channel_id_real_mask {
+      return Some(channel)
+    }
+    if channel.id() == @spec.channel_id_user_mask {
+      fallback = Some(channel)
+    }
+  }
+  fallback
+}
+
+///|
+/// 解析并解码一个图层的蒙版。
+///
+/// 返回值语义：
+///
+/// - `Ok(None)`：该图层没有蒙版；
+/// - `Ok(Some(mask))`：有蒙版；`mask.has_pixels()` 为假表示只有蒙版头，
+///   合成时整层按默认颜色处理；
+/// - `Err`：通道数据损坏（压缩方式非法、长度不足等）。
+pub fn decode_mask(
+  info : @layer.LayerInfo,
+  record : @layer.LayerRecord,
+  depth : @spec.Depth,
+  is_psb : Bool,
+) -> Result[MaskPixels?, @error.PsdError] {
+  let mask = match record.mask() {
+    None => return Ok(None)
+    Some(m) => m
+  }
+  let inverted = mask.is_inverted()
+  let disabled = mask.is_disabled()
+  let default_color = if mask.default_color() == 0 { 0.0 } else { 1.0 }
+  let rect = mask.rect()
+  let channel = match find_mask_channel(record) {
+    None =>
+      return Ok(
+        Some(MaskPixels::new(rect, None, inverted, disabled, default_color)),
+      )
+    Some(c) => c
+  }
+  if rect.is_empty() {
+    return Ok(
+      Some(MaskPixels::new(rect, None, inverted, disabled, default_color)),
+    )
+  }
+  let raw = match info.channel_data(channel) {
+    None =>
+      return Ok(
+        Some(MaskPixels::new(rect, None, inverted, disabled, default_color)),
+      )
+    Some(b) => b
+  }
+  let decoded = match
+    @channel.ChannelData::decode(
+      raw,
+      rect.width(),
+      rect.height(),
+      depth,
+      is_psb,
+    ) {
+    Err(e) => return Err(e)
+    Ok(v) => v
+  }
+  Ok(
+    Some(
+      MaskPixels::new(rect, Some(decoded), inverted, disabled, default_color),
+    ),
+  )
+}

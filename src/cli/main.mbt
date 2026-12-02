@@ -216,9 +216,10 @@ fn cmd_layers(path : String, show_tags : Bool) -> Unit {
 }
 
 ///|
-/// `channels`：解码每层的颜色与透明通道，打印压缩方式与样本统计。
+/// `channels`：解码每层的颜色、透明与蒙版通道，打印压缩方式与样本统计。
 ///
-/// 蒙版通道（-2 / -3）的尺寸来自蒙版矩形而不是图层矩形，留给 S4 接入。
+/// 蒙版通道（-2 / -3）的尺寸取**蒙版矩形**，与图层矩形通常不同；
+/// 空蒙版只有 2 字节压缩方式，没有像素可解码。
 fn cmd_channels(path : String) -> Unit {
   let data = read_file(path)
   println("moon_psd channels")
@@ -262,22 +263,31 @@ fn cmd_channels(path : String) -> Unit {
       continue
     }
     printed = true
-    let width = record.rect().width()
-    let height = record.rect().height()
     println("\{record.display_name()}  \{record.rect().describe()}")
     for channel in record.channels() {
       let id = channel.id()
-      if id == @spec.channel_id_user_mask || id == @spec.channel_id_real_mask {
-        println(
-          "  \{pad_right(channel.label(), 13)}  蒙版通道，由 S4 解析",
-        )
-        continue
+      let is_mask = id == @spec.channel_id_user_mask ||
+        id == @spec.channel_id_real_mask
+      let mut width = record.rect().width()
+      let mut height = record.rect().height()
+      let mut label = channel.label()
+      if is_mask {
+        label = label + "(蒙版)"
+        match record.mask() {
+          Some(mask) => {
+            width = mask.rect().width()
+            height = mask.rect().height()
+          }
+          None => ()
+        }
+        if width <= 0 || height <= 0 {
+          println("  \{pad_right(label, 17)}  空蒙版（无像素）")
+          continue
+        }
       }
       let raw = match layer_info.channel_data(channel) {
         None => {
-          println(
-            "  \{pad_right(channel.label(), 13)}  通道数据定位失败",
-          )
+          println("  \{pad_right(label, 17)}  通道数据定位失败")
           continue
         }
         Some(b) => b
@@ -291,13 +301,13 @@ fn cmd_channels(path : String) -> Unit {
           header.is_psb(),
         ) {
         Err(e) => {
-          println("  \{pad_right(channel.label(), 13)}  解码失败  \{e}")
+          println("  \{pad_right(label, 17)}  解码失败  \{e}")
           continue
         }
         Ok(v) => v
       }
       println(
-        "  \{pad_right(channel.label(), 13)}  \{pad_right("\{decoded.compression()}", 13)}  \{pad_right("\{width}×\{height}", 11)}  \{pad_left(decoded.bytes().length().to_string(), 8)} 字节  \{sample_summary(decoded)}",
+        "  \{pad_right(label, 17)}  \{pad_right("\{decoded.compression()}", 13)}  \{pad_right("\{width}×\{height}", 11)}  \{pad_left(decoded.bytes().length().to_string(), 8)} 字节  \{sample_summary(decoded)}",
       )
     }
     println("")
