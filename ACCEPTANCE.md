@@ -9,13 +9,13 @@
 
 | # | 标准 | 验证命令 | 当前结果 |
 |---|---|---|---|
-| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ✅ 9,991 行（非空），全部 `.mbt`；Python 仅用于离线差分脚本 |
+| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ⚠️ 11,838 行（非空，源码 8,132 + 测试 3,706），超出赛事 10,000 行上限约 1,838 行，压缩计划见第七节 |
 | 2 | 仓库公开、提交记录清晰 | `git log --oneline` | ✅ Gitee + GitHub 双远程同步，语义化提交 |
-| 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 13 个包（12 个子包 + 根门面包）单向依赖，零警告 |
-| 4 | README 目标/安装/用法/示例可复现 | 按 `README.mbt.md` 逐条执行 | ✅ 含真实输出示例与合成 API 用法 |
+| 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 17 个包（16 个子包 + 根门面包）单向依赖，零警告 |
+| 4 | README 目标/安装/用法/示例可复现 | 按 `README.mbt.md` 逐条执行 | ✅ 含真实输出示例与色彩/文本/矢量 API 用法 |
 | 5 | CI 覆盖检查、构建、测试 | `.github/workflows/ci.yml` | ✅ Ubuntu / Windows / macOS 三平台全绿 |
 | 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` / `channels <file>` | ✅ `info` / `layers` 对 12 个真实样本可用；`channels` 已接入同一解析链路，蒙版通道按蒙版矩形解码 |
-| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 198/198 通过（S4 末） |
+| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 207/207 通过（S5 末） |
 | 8 | 发布到 mooncakes.io | `moon publish` | ⬜ 待 S2 后发布首个可用版本 |
 | 9 | OSI 认可许可证 | `cat LICENSE` | ✅ MIT |
 
@@ -136,6 +136,33 @@
 该文件未入库。`render` 命令（ASCII 预览 + PPM 导出）因 S4 已到代码量上限，
 顺延到 S8 与其余 CLI 子命令一起补齐。
 
-## 七、后续阶段
+## 七、S5 完成判据
 
-S5 起按开发计划书推进；每阶段结束时在此表追加一节。
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 编译零警告 | `moon check --target js --deny-warn` | ✅ 17 个包 |
+| 测试全绿 | `moon test --target js` | ✅ 207/207 |
+| 格式一致 | `moon fmt --check` | ✅ |
+| 色彩空间 | 单元测试 `colorspace/gray` / `cmyk` / `lab` | ✅ 灰度手算值、CMYK 往返、Lab 标准参考值与往返 |
+| EngineData | 单元测试 `text/engine_data` | ✅ 字典 / 数组 / UTF-16 字符串 / 转义 / 整数 / 小数 / 字体 / 样式段 |
+| 文字图层 | 单元测试 `text/tysh` | ✅ 版本、变换矩阵、描述符、边界、文字内容、字号、字体、填充色 |
+| 描述符 | 单元测试 `descriptor/values` / `descriptor/offset` | ✅ 文本 / 浮点 / 整数 / 嵌套 / 列表 / 字节块与偏移解析 |
+| 矢量路径 | 单元测试 `vector/vmsk` / `vector/vscg` | ✅ 8.24 定点、闭合子路径、节点控制点、标志位、初始填充规则 |
+| 文字/矢量接入图层 | `TypeTool::from_record` / `VectorPath::from_record` | ✅ 按 `TySh` / `vmsk` / `vscg` 键从图层附加块取数据 |
+
+### S5 的验证边界
+
+与 S0–S4 一致：没有入库 PSD 样本，`TySh` / `vmsk` 由**手工拼出的字节**覆盖。
+`vscg` 只解析描边描述符，贝塞尔节点来自 `vmsk`（与规范一致）。
+文字图层目前只做「读」：提取内容、样式、字体与变换，不做排版重排与渲染。
+
+### 代码量超限
+
+S5 新增 4 个包后，非空行数从 9,991 增至 **11,838**（源码 8,132，测试 3,706），
+超出赛事 10,000 行上限。为守住上限，S6 前先执行压缩：
+合并重复的 `Result` 解包样板、把描述符的引用类分支收敛为统一跳过函数、
+删除仅测试使用的访问器，并精简部分文档注释；目标压回 10,000 行以内再进入写盘阶段。
+
+## 八、后续阶段
+
+S6 起按开发计划书推进；每阶段结束时在此表追加一节。

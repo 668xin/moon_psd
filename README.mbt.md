@@ -4,12 +4,14 @@ PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang
 
 仓库：[GitHub](https://github.com/668xin/moon_psd) · [Gitee](https://gitee.com/aoliaoxiaoxin/moon_psd)
 
-> 状态：**S0 + S1 + S2 + S3 + S4 已完成**。文件头、四分区、色彩模式数据、图像资源块、
+> 状态：**S0–S5 已完成**。文件头、四分区、色彩模式数据、图像资源块、
 > 图层记录与图层树、蒙版结构与附加信息块已可解析，Raw / RLE / ZIP / ZIP+预测
 > 四种通道压缩与 1/8/16/32 位深已可解码；图层蒙版（含 `-3` 真实蒙版）、27 种混合模式
 > 与合成管线（剪贴、组隔离、可见性、画布裁剪）已接入库层；
+> RGB / CMYK / Lab / Gray 互转、Adobe 描述符、EngineData 与文字图层（`TySh`）、
+> 矢量蒙版路径（`vmsk`）也已可解析；
 > `info` / `layers` / `channels` 命令能对真实 PSD/PSB 文件打印容器信息、图层层级与
-> 通道样本统计。198 个测试，`check --deny-warn` 零警告。后续按 S5–S8 推进（色彩/文本/矢量 → 写盘 → 校验 → CLI）。
+> 通道样本统计。207 个测试，`check --deny-warn` 零警告。后续按 S6–S8 推进（写盘 → 校验 → CLI）。
 
 ## 这是什么
 
@@ -189,6 +191,36 @@ match result {
 默认画布像素上限 4,194,304（2048 × 2048），超过时返回 `Err` 而不是耗尽内存。
 当前简化：调整层 / 文字层按「像素数据无关」跳过，不做效果渲染；图层组蒙版只给警告；
 `Mtrn` / `Mt16` / `Mt32` 是合并结果，不参与逐层合成。
+
+## 色彩、文本与矢量 API
+
+`src/colorspace` 是纯函数，输入输出统一用 0–1 的归一化分量，不关心存储位深：
+
+```moonbit
+let (l, a, b) = @colorspace.rgb_to_lab(1.0, 0.0, 0.0)   // ≈ (53.24, 80.09, 67.20)
+let (r, g, b) = @colorspace.lab_to_rgb(l, a, b)
+let (c, m, y, k) = @colorspace.rgb_to_cmyk(0.2, 0.4, 0.6)
+let gray = @colorspace.rgb_to_gray(0.5, 0.5, 0.5)
+```
+
+`src/text` 解析 `TySh`：文字内容、逐段样式（字号 / 字距 / 行距 / 颜色）、
+字体列表、变换矩阵与包围盒。`src/descriptor` 是它依赖的通用描述符解析器，
+`src/vector` 复用它解析 `vscg` 描边，并独立解析 `vmsk` 的 8.24 定点贝塞尔路径。
+
+```moonbit
+match @text.TypeTool::from_record(record) {
+  Ok(Some(tool)) => {
+    println(tool.text().unwrap_or(""))
+    println(tool.style_values("FontSize"))
+    let (left, top, right, bottom) = tool.bounds()
+  }
+  _ => ()
+}
+match @vector.VectorPath::from_record(record) {
+  Ok(Some(path)) => println(path.subpaths().length())
+  _ => ()
+}
+```
 
 ## 文档
 

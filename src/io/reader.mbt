@@ -159,6 +159,17 @@ pub fn Reader::read_unicode_string(self : Reader) -> String? {
 }
 
 ///|
+/// 读 8 字节大端 IEEE-754 双精度浮点。
+///
+/// 图层变换矩阵（`TySh`）与部分附加块用双精度存坐标，不能用定点数代替。
+pub fn Reader::read_f64_be(self : Reader) -> Double? {
+  match self.read_u64_be() {
+    None => None
+    Some(bits) => Some(bits.reinterpret_as_double())
+  }
+}
+
+///|
 /// 读 16.16 定点数（高 16 位整数部分，低 16 位小数部分）。
 ///
 /// 分辨率字段就是这个格式：`0x00480000` 表示 72.0 dpi。
