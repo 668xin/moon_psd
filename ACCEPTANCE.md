@@ -9,13 +9,13 @@
 
 | # | 标准 | 验证命令 | 当前结果 |
 |---|---|---|---|
-| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ✅ 6,853 行（非空），全部 `.mbt`；Python 仅用于离线差分脚本 |
+| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ✅ 8,150 行（非空），全部 `.mbt`；Python 仅用于离线差分脚本 |
 | 2 | 仓库公开、提交记录清晰 | `git log --oneline` | ✅ Gitee + GitHub 双远程同步，语义化提交 |
 | 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 12 个包单向依赖，零警告 |
 | 4 | README 目标/安装/用法/示例可复现 | 按 `README.mbt.md` 逐条执行 | ✅ 含真实输出示例 |
 | 5 | CI 覆盖检查、构建、测试 | `.github/workflows/ci.yml` | ✅ Ubuntu / Windows / macOS 三平台全绿 |
-| 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` | ✅ 对 12 个真实样本可用 |
-| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 143/143 通过（S2 末） |
+| 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` / `channels <file>` | ✅ `info` / `layers` 对 12 个真实样本可用；`channels` 为 S3 新增，已接入同一解析链路 |
+| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 175/175 通过（S3 末） |
 | 8 | 发布到 mooncakes.io | `moon publish` | ⬜ 待 S2 后发布首个可用版本 |
 | 9 | OSI 认可许可证 | `cat LICENSE` | ✅ MIT |
 
@@ -91,6 +91,27 @@
 | `broken-groups.psd` | PSD | 6 | 2 | 附加块补齐不一致时仍可解析 |
 | `hidden-groups.psb` | PSB | 7 | 3 | PSB 组结构、隐藏组、子层蒙版 |
 
-## 五、后续阶段
+## 五、S3 完成判据
 
-S3 起按开发计划书推进；每阶段结束时在此表追加一节。
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 编译零警告 | `moon check --target js --deny-warn` | ✅ 13 个包；zlib 依赖已用 `allow-experimental-packages` 声明 |
+| 测试全绿 | `moon test --target js` | ✅ 175/175 |
+| 格式一致 | `moon fmt --check` | ✅ |
+| Raw 通道 | 单元测试 `raw_roundtrip` / `raw_truncated` / `bad_compression_value` | ✅ 直通、截断、非法方式字段 |
+| RLE / PackBits | 单元测试 `rle_roundtrip_psd` / `rle_roundtrip_psb` / `rle_packbits_*` | ✅ PSD 2 字节表、PSB 4 字节表、重复块、128 空操作、截断与溢出 |
+| ZIP 通道 | 单元测试 `zip_roundtrip` / `zip_output_size_mismatch` / `zip_output_limit` | ✅ 整块解压、尺寸校验、`max_output_bytes` 防解压炸弹 |
+| ZIP + 预测 | 单元测试 `zip_prediction_roundtrip_bit8/16/32` | ✅ 逐行 delta，按 8/16/32 位样本取模 |
+| 位深适配 | 单元测试 `sample_at_bit1/16/32` / `row_bytes_by_depth` | ✅ 1 位取位、16 位归一化、32 位浮点原值 |
+| 通道定位 | 单元测试 `channel_data_accessor` | ✅ 按通道表偏移切出原始字节，越界返回 `None` |
+| 通道统计命令 | `moon run src/cli --target js -- channels <file>` | ✅ 已接入；输出压缩方式、尺寸、字节数与 min/max/mean |
+
+### S3 的验证边界
+
+仓库内没有 PSD 样本，通道解码由**手工拼出的字节**覆盖（4 种压缩 × 4 种位深 +
+截断/越界/解压炸弹，共 32 个用例）。`channels` 命令已复用 `info` / `layers`
+相同的分区与图层解析链路，真实样本回归留待语料恢复到 `tests/fixtures/` 后补跑。
+
+## 六、后续阶段
+
+S4 起按开发计划书推进；每阶段结束时在此表追加一节。
