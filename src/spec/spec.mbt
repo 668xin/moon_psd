@@ -319,6 +319,28 @@ pub let section_divider_closed_folder : Int32 = 2
 pub let section_divider_bounding : Int32 = 3
 
 ///|
+/// 图层蒙版标志位：蒙版位置相对于图层。
+pub let mask_flag_relative : Int32 = 0x01
+
+///|
+/// 图层蒙版标志位：蒙版被禁用。
+pub let mask_flag_disabled : Int32 = 0x02
+
+///|
+/// 图层蒙版标志位：蒙版反相。
+pub let mask_flag_inverted : Int32 = 0x04
+
+///|
+/// 图层蒙版标志位：蒙版来自渲染的其他数据。
+pub let mask_flag_from_rendering : Int32 = 0x08
+
+///|
+/// 图层蒙版标志位：带蒙版参数块（额外 1 字节位掩码与可选字段）。
+///
+/// 真实用户蒙版头不由标志位决定，而由图层是否带 `-3` 通道决定。
+pub let mask_flag_parameters_applied : Int32 = 0x10
+
+///|
 /// 附加信息块 tag：Unicode 图层名。
 pub let tag_unicode_name : String = "luni"
 
@@ -338,6 +360,50 @@ pub let tag_layer_16 : String = "Lr16"
 ///|
 /// 32 位文档的图层信息块。
 pub let tag_layer_32 : String = "Lr32"
+
+///|
+/// 附加信息块 tag：图层名来源（4 字符 ASCII）。
+pub let tag_layer_name_source : String = "lnsr"
+
+///|
+/// 附加信息块 tag：混合剪贴元素。
+pub let tag_blend_clipped : String = "clbl"
+
+///|
+/// 附加信息块 tag：混合内部元素。
+pub let tag_blend_interior : String = "infx"
+
+///|
+/// 附加信息块 tag：挖空设置。
+pub let tag_knockout : String = "knko"
+
+///|
+/// 附加信息块 tag：图层保护标志。
+pub let tag_protected_flags : String = "lspf"
+
+///|
+/// 附加信息块 tag：图层颜色（4 个 u16）。
+pub let tag_layer_color : String = "lclr"
+
+///|
+/// 附加信息块 tag：效果参考点（2 个 i32）。
+pub let tag_reference_point : String = "fxrp"
+
+///|
+/// 附加信息块 tag：矢量蒙版。
+pub let tag_vector_mask : String = "vmsk"
+
+///|
+/// 附加信息块 tag：矢量描边内容。
+pub let tag_vector_stroke : String = "vscg"
+
+///|
+/// 附加信息块 tag：文字图层引擎数据。
+pub let tag_type_tool : String = "TySh"
+
+///|
+/// 附加信息块 tag：嵌套分区标记。
+pub let tag_section_divider_nested : String = "lsdk"
 
 ///|
 /// PSB 下长度字段为 8 字节的附加信息块 tag 列表。

@@ -82,3 +82,70 @@ test "empty_group" {
   inspect(tree.roots()[0].child_count(), content="0")
   inspect(tree.leaf_count(), content="0")
 }
+
+///|
+/// 带剪贴标志的普通图层。
+fn clipped_record(name : String, clipping : Int32) -> Bytes {
+  record_with(
+    name,
+    0,
+    [(0, 0L)],
+    b"",
+    b"",
+    [],
+    255,
+    clipping,
+    "norm",
+    b"8BIM",
+    false,
+  )
+}
+
+///|
+/// 一个基底 + 两个剪贴层构成一条链。
+test "clipping_chain" {
+  let tree = tree_of(
+    [
+      clipped_record("Base", 0),
+      clipped_record("Clip1", 1),
+      clipped_record("Clip2", 1),
+      clipped_record("Solo", 0),
+    ],
+    4,
+  )
+  let chains = tree.clipping_chains()
+  inspect(chains.length(), content="1")
+  inspect(chains[0].base().name(), content="Base")
+  inspect(chains[0].count(), content="2")
+  inspect(chains[0].clipped()[0].name(), content="Clip1")
+  inspect(chains[0].clipped()[1].name(), content="Clip2")
+  inspect(chains[0].describe(), content="Base <- 2 clipped layer(s)")
+}
+
+///|
+/// 组节点打断链，组内图层单独成链。
+test "clipping_chain_broken_by_group" {
+  let tree = tree_of(
+    [
+      clipped_record("Base", 0),
+      group_record("Divider G", 3),
+      clipped_record("Inner", 0),
+      clipped_record("InnerClip", 1),
+      group_record("G", 1),
+      clipped_record("Orphan", 1),
+    ],
+    6,
+  )
+  let chains = tree.clipping_chains()
+  inspect(chains.length(), content="1")
+  inspect(chains[0].base().name(), content="Inner")
+  inspect(chains[0].count(), content="1")
+  inspect(chains[0].clipped()[0].name(), content="InnerClip")
+}
+
+///|
+/// 没有基底的剪贴层被忽略，不产生空链。
+test "clipping_without_base_is_ignored" {
+  let tree = tree_of([clipped_record("Lonely", 1)], 1)
+  inspect(tree.clipping_chains().length(), content="0")
+}

@@ -247,3 +247,95 @@ pub impl Show for LayerTree with fn output(self, logger) {
     )
   }
 }
+
+///|
+/// 一条剪贴蒙版链：一个基底图层，加上其上方的全部剪贴图层。
+///
+/// 文件顺序是自下而上，因此 `clipped` 里的第一个元素是紧贴基底的
+/// 剪贴层，最后一个是最上层。只有真正带剪贴成员的链才会被返回。
+pub struct ClippingChain {
+  base : LayerNode
+  clipped : Array[LayerNode]
+}
+
+///|
+/// 基底图层（被剪贴的那一层）。
+pub fn ClippingChain::base(self : ClippingChain) -> LayerNode {
+  self.base
+}
+
+///|
+/// 剪贴到基底上的图层，自下而上。
+pub fn ClippingChain::clipped(self : ClippingChain) -> Array[LayerNode] {
+  self.clipped
+}
+
+///|
+/// 剪贴图层数（不含基底）。
+pub fn ClippingChain::count(self : ClippingChain) -> Int32 {
+  self.clipped.length()
+}
+
+///|
+/// 一行摘要。
+pub fn ClippingChain::describe(self : ClippingChain) -> String {
+  "\{self.base.name()} <- \{self.clipped.length()} clipped layer(s)"
+}
+
+///|
+/// 手写 Show，委托 `describe`。
+pub impl Show for ClippingChain with fn output(self, logger) {
+  logger.write_string(self.describe())
+}
+
+///|
+/// 每一级兄弟列表里的剪贴蒙版链。
+///
+/// 剪贴关系只发生在同一级：组节点会打断链，组内图层在组内单独成链。
+/// 没有基底可依附的剪贴层（例如文件里第一层就是剪贴层）被忽略。
+pub fn LayerTree::clipping_chains(self : LayerTree) -> Array[ClippingChain] {
+  let out : Array[ClippingChain] = []
+  collect_clipping_chains(self.roots, out)
+  out
+}
+
+///|
+/// 递归收集一级兄弟列表里的剪贴链，并下钻到每个组。
+fn collect_clipping_chains(
+  nodes : Array[LayerNode],
+  out : Array[ClippingChain],
+) -> Unit {
+  let mut base : LayerNode? = None
+  let mut clipped : Array[LayerNode] = []
+  for node in nodes {
+    if node.is_group() {
+      flush_clipping_chain(base, clipped, out)
+      base = None
+      clipped = []
+      collect_clipping_chains(node.children(), out)
+    } else if node.record().is_clipping() {
+      match base {
+        Some(_) => clipped.push(node)
+        None => ()
+      }
+    } else {
+      flush_clipping_chain(base, clipped, out)
+      base = Some(node)
+      clipped = []
+    }
+  }
+  flush_clipping_chain(base, clipped, out)
+}
+
+///|
+/// 把当前链写入结果；没有剪贴成员的空链直接丢弃。
+fn flush_clipping_chain(
+  base : LayerNode?,
+  clipped : Array[LayerNode],
+  out : Array[ClippingChain],
+) -> Unit {
+  match base {
+    Some(node) => if clipped.length() > 0 { out.push({ base: node, clipped, }) }
+    None => ()
+  }
+}

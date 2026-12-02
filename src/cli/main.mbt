@@ -38,7 +38,8 @@ fn main {
       print_usage()
       return
     }
-    cmd_layers(args[1])
+    let show_tags = args.length() >= 3 && args[2] == "--tags"
+    cmd_layers(args[1], show_tags)
   } else if command == "help" || command == "--help" || command == "-h" {
     print_usage()
   } else {
@@ -129,8 +130,8 @@ fn cmd_info(path : String) -> Unit {
 }
 
 ///|
-/// `layers`：打印图层树与每层摘要。
-fn cmd_layers(path : String) -> Unit {
+/// `layers`：打印图层树与每层摘要。`show_tags` 为真时逐层展开附加信息块。
+fn cmd_layers(path : String, show_tags : Bool) -> Unit {
   let data = read_file(path)
   println("moon_psd layers")
   println("")
@@ -203,30 +204,85 @@ fn cmd_layers(path : String) -> Unit {
   } else {
     println("")
     println("图层树（自下而上）")
-    print_layer_nodes(tree.roots(), 0)
+    print_layer_nodes(tree.roots(), 0, show_tags)
   }
 }
 
 ///|
 /// 递归打印图层树。
-fn print_layer_nodes(nodes : Array[@layer.LayerNode], depth : Int32) -> Unit {
+fn print_layer_nodes(
+  nodes : Array[@layer.LayerNode],
+  depth : Int32,
+  show_tags : Bool,
+) -> Unit {
   for node in nodes {
     let record = node.record()
     let indent = indent_of(depth)
-    let visibility = if record.is_visible() { "可见" } else { "隐藏" }
-    let mask = if record.has_mask() { "  蒙版" } else { "" }
     if node.is_group() {
       println(
-        "\{indent}[组] \{record.display_name()}  \{visibility}  \{record.channel_count()} 通道  \{node.child_count()} 子项",
+        "\{indent}[组] \{record.display_name()}  \{visibility(record)}  混合 [\{record.blend_key()}]  \{record.opacity()}/255  \{record.channel_count()} 通道  \{node.child_count()} 子项",
       )
     } else {
       println(
-        "\{indent}- \{record.display_name()}  \{record.rect().describe()}  \{visibility}  混合 [\{record.blend_key()}]  \{record.opacity()}/255  \{record.channel_count()} 通道\{mask}",
+        "\{indent}- \{record.display_name()}  \{record.rect().describe()}  \{visibility(record)}  混合 [\{record.blend_key()}]  \{record.opacity()}/255  \{record.channel_count()} 通道\{mask_note(record)}\{clipping_note(record)}",
       )
     }
-    if node.child_count() > 0 {
-      print_layer_nodes(node.children(), depth + 1)
+    if show_tags {
+      print_tagged_blocks(record.tagged_blocks(), depth + 1)
     }
+    if node.child_count() > 0 {
+      print_layer_nodes(node.children(), depth + 1, show_tags)
+    }
+  }
+}
+
+///|
+/// 可见性文案。
+fn visibility(record : @layer.LayerRecord) -> String {
+  if record.is_visible() {
+    "可见"
+  } else {
+    "隐藏"
+  }
+}
+
+///|
+/// 蒙版状态文案。没有蒙版时为空串。
+fn mask_note(record : @layer.LayerRecord) -> String {
+  if !record.has_mask() {
+    return ""
+  }
+  match record.mask() {
+    None => "  蒙版(原始)"
+    Some(mask) =>
+      if mask.is_disabled() {
+        "  蒙版(停用)"
+      } else if mask.is_inverted() {
+        "  蒙版(反相)"
+      } else {
+        "  蒙版"
+      }
+  }
+}
+
+///|
+/// 剪贴标记文案。
+fn clipping_note(record : @layer.LayerRecord) -> String {
+  if record.is_clipping() {
+    "  [剪贴]"
+  } else {
+    ""
+  }
+}
+
+///|
+/// 打印一层上的附加信息块。
+fn print_tagged_blocks(
+  blocks : Array[@layer.TaggedBlock],
+  depth : Int32,
+) -> Unit {
+  for block in blocks {
+    println("\{indent_of(depth)}· \{block.describe()}  ·  \{block.kind()}")
   }
 }
 
@@ -329,9 +385,11 @@ fn print_usage() -> Unit {
     "  info <文件>    打印文件头、四分区布局、色彩模式数据与图像资源",
   )
   println("  layers <文件>  打印图层树与每层摘要")
+  println("    --tags       额外展开每层的附加信息块")
   println("  help           显示本说明")
   println("")
   println("示例：")
   println("  moon run src/cli --target js -- info sample.psd")
   println("  moon run src/cli --target js -- layers sample.psd")
+  println("  moon run src/cli --target js -- layers sample.psd --tags")
 }

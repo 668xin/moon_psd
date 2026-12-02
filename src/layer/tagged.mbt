@@ -266,24 +266,7 @@ pub fn TaggedBlock::section_divider(self : TaggedBlock) -> Int32? {
 ///|
 /// 一行摘要：已知 tag 给出语义值，未知 tag 只报字节数。
 pub fn TaggedBlock::describe(self : TaggedBlock) -> String {
-  if self.key == @spec.tag_unicode_name {
-    match self.as_unicode_string() {
-      Some(name) => "luni \"\{name}\""
-      None => "luni (\{self.data.length()} byte(s))"
-    }
-  } else if self.key == @spec.tag_section_divider {
-    match self.section_divider() {
-      Some(kind) => "lsct \{section_kind_label(kind)}"
-      None => "lsct (invalid)"
-    }
-  } else if self.key == @spec.tag_layer_id {
-    match self.as_u32() {
-      Some(id) => "lyid \{id}"
-      None => "lyid (invalid)"
-    }
-  } else {
-    "\{self.key} (\{self.data.length()} byte(s))"
-  }
+  tag_summary(self)
 }
 
 ///|
