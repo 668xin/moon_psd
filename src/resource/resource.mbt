@@ -31,6 +31,17 @@ pub struct ImageResource {
 }
 
 ///|
+/// 新建一个图像资源块（写盘用）。数据按原样写出，不做校验。
+pub fn ImageResource::new(
+  signature : Bytes,
+  id : Int32,
+  name : String,
+  data : Bytes,
+) -> ImageResource {
+  { signature, id, name, data, }
+}
+
+///|
 /// 一个分区的全部图像资源块。
 pub struct ImageResources {
   items : Array[ImageResource]
