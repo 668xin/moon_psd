@@ -2,9 +2,10 @@
 
 PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang.com/) 实现。
 
-> 状态：**S0 + S1 已完成**。文件头、四分区、色彩模式数据与图像资源块已可解析，
-> `info` 命令能对真实 PSD/PSB 文件打印完整容器信息。91 个测试，
-> `check --deny-warn` 零警告。后续按 S2–S8 推进（图层 → 通道 → 合成 → 写盘）。
+> 状态：**S0 + S1 + S2 已完成**。文件头、四分区、色彩模式数据、图像资源块、
+> 图层记录与图层树已可解析，`info` / `layers` 命令能对真实 PSD/PSB 文件打印
+> 容器信息与图层层级。125 个测试，`check --deny-warn` 零警告。后续按 S3–S8
+> 推进（通道解码 → 蒙版/合成 → 写盘）。
 
 ## 这是什么
 
@@ -21,13 +22,13 @@ Moon PSD 的目标是让 MoonBit 程序能够原生地打开、解析、合成�
 | 层 | 内容 |
 |---|---|
 | 容器 | 文件头解析、四分区（Color Mode / Image Resources / Layer and Mask / Image Data）、PSD 与 PSB 双格式 |
-| 图层 | 图层记录、图层树与分组、附加信息块（`luni` / `lsct` / `lyid` / `TySh` / `vmsk` 等） |
+| 图层 | ✅ 图层记录、图层树与分组、附加信息块（`luni` / `lsct` / `lyid` / `TySh` / `vmsk` 等）、`Lr16`/`Lr32` 回退 |
 | 通道 | Raw / RLE(PackBits) / ZIP / ZIP+预测 四种压缩，位深 1 / 8 / 16 / 32 |
 | 合成 | 27 种像素级混合模式 + Pass Through，剪贴蒙版、图层组隔离 |
 | 文本与矢量 | EngineData 解析、贝塞尔路径 |
 | 写盘 | 从图层树生成合规文件、`parse → write → parse` 往返校验 |
 | 校验 | 结构校验器、分级诊断、机器可读输出 |
-| CLI | `info`（已实现，打印文件头/分区/资源块）/ `layers` / `dump` / `build` / `check` |
+| CLI | ✅ `info` / `layers`；S8 补 `dump` / `build` / `check` |
 
 明确不做：图层效果渲染、3D 图层、视频图层、Photoshop 专有色彩管理引擎。
 
@@ -100,6 +101,31 @@ moon run src/cli --target js -- info sample.psb
    1057  VersionInfo        -             Adobe Photoshop -> Adobe Photoshop CC 2017 (v1)
   ...
 ```
+
+`layers` 命令解析 Layer and Mask 分区，打印图层树（自下而上）与每层摘要：
+
+```bash
+moon run src/cli --target js -- layers group.psd
+```
+
+输出示例（真实文件 `group.psd`）：
+
+```
+图层记录    4 条（含组标记）
+图层来源    Layer Info 分区
+全局蒙版    none
+附加信息块  2 个
+
+实际图层    2 个
+
+图层树（自下而上）
+- Background  100x200 at (0, 0)  可见  混合 [norm]  255/255  3 通道
+[组] Group 1  可见  4 通道  1 子项
+  - Shape 1  41x74 at (25, 24)  可见  混合 [norm]  255/255  4 通道
+```
+
+分组标记不配对时不会报错：树会降级成文件顺序的平坦列表，并打印诊断。
+16/32 位文档把图层数据放在 `Lr16` / `Lr32` 块里时也能自动回退读取。
 
 ## 文档
 

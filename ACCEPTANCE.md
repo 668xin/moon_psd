@@ -9,13 +9,13 @@
 
 | # | 标准 | 验证命令 | 当前结果 |
 |---|---|---|---|
-| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ✅ 3,441 行，全部 `.mbt`；Python 仅用于离线差分脚本 |
+| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ✅ 5,761 行，全部 `.mbt`；Python 仅用于离线差分脚本 |
 | 2 | 仓库公开、提交记录清晰 | `git log --oneline` | 🟡 Gitee 已公开，语义化提交；GitHub 镜像待建 |
-| 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 11 个包单向依赖，零警告 |
+| 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 12 个包单向依赖，零警告 |
 | 4 | README 目标/安装/用法/示例可复现 | 按 `README.mbt.md` 逐条执行 | ✅ 含真实输出示例 |
 | 5 | CI 覆盖检查、构建、测试 | `.github/workflows/ci.yml` | 🟡 配置就绪，待推 GitHub 后出首条绿灯 |
-| 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` | ✅ 对 7 个真实样本可用 |
-| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 91/91 通过（S1 末） |
+| 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` | ✅ 对 12 个真实样本可用 |
+| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 125/125 通过（S2 末） |
 | 8 | 发布到 mooncakes.io | `moon publish` | ⬜ 待 S2 后发布首个可用版本 |
 | 9 | OSI 认可许可证 | `cat LICENSE` | ✅ MIT |
 
@@ -55,6 +55,38 @@
 每个样本的「文件头 + 各分区长度字段 + 各分区数据 + 图像数据」都恰好等于文件大小，
 说明四个分区的偏移计算没有一处错位。
 
-## 四、后续阶段
+## 四、S2 完成判据
 
-S2 起按开发计划书推进；每阶段结束时在此表追加一节。
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 编译零警告 | `moon check --target js --deny-warn` | ✅ 12 个包 |
+| 测试全绿 | `moon test --target js` | ✅ 125/125 |
+| 格式一致 | `moon fmt --check` | ✅ |
+| 图层记录解析 | `moon run src/cli --target js -- layers <file>` | ✅ 12 个真实样本 |
+| 图层树与分组 | 同上，输入 `group.psd` / `hidden-groups.psd` / `empty-group.psd` | ✅ 层级、可见性、空组正确 |
+| 标记不配对降级 | 同上，输入 `broken-groups.psd` | ✅ 不崩，按平坦列表或可配对部分输出 |
+| 16/32 位回退 | 同上，输入 `16bit5x5.psd` / `32bit.psd` | ✅ 从 `Lr16` / `Lr32` 恢复图层 |
+| PSB 8 字节通道长度 | 同上，输入 `1layer.psb` / `group.psb` | ✅ |
+| 未知附加信息块透传 | 单元测试 `unknown_tag_is_preserved` | ✅ |
+| 附加块补齐差异 | 单元测试 `tagged_block_padding_4` / `unpadded_block_is_accepted` | ✅ 补齐与不补齐两种文件都能解析 |
+
+### S2 的真实样本对照结果
+
+| 样本 | 格式 | 图层记录 | 实际图层 | 关键验证 |
+|---|---|---|---|---|
+| `1layer.psd` | PSD | 1 | 1 | Unicode 名 `Фон`、3 通道 |
+| `1layer.psb` | PSB | 1 | 1 | PSB 8 字节长度、2 个分区附加块 |
+| `2layers.psd` | PSD | 2 | 2 | 第二层 85×46、4 通道 |
+| `16bit5x5.psd` | PSD | 3 | 3 | 主 Layer Info 为空，从 `Lr16` 恢复 |
+| `32bit.psd` | PSD | 2 | 2 | 从 `Lr32` 恢复，形状层 0×0 |
+| `adjustment-mask.psd` | PSD | 2 | 2 | 调整层 5 通道、带蒙版、全局蒙版 |
+| `group.psd` | PSD | 4 | 2 | 组 + 子层，2 个分区附加块 |
+| `group.psb` | PSB | 4 | 2 | PSB 组结构，子层带蒙版 |
+| `empty-group.psd` | PSD | 3 | 1 | 空组 0 子项 |
+| `hidden-groups.psd` | PSD | 7 | 3 | 组可见性隐藏正确传递 |
+| `broken-groups.psd` | PSD | 6 | 2 | 附加块补齐不一致时仍可解析 |
+| `hidden-groups.psb` | PSB | 7 | 3 | PSB 组结构、隐藏组、子层蒙版 |
+
+## 五、后续阶段
+
+S3 起按开发计划书推进；每阶段结束时在此表追加一节。
