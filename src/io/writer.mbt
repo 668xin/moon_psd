@@ -76,6 +76,15 @@ pub fn Writer::write_u64_be(self : Writer, value : Int64) -> Unit {
 }
 
 ///|
+/// 写 8 字节大端 IEEE 754 双精度浮点。
+///
+/// 描述符的 `doub` 与 `TySh` 的变换矩阵都用这个格式；与
+/// `Reader::read_f64_be` 严格对称（按位重解释，不做数值换算）。
+pub fn Writer::write_f64_be(self : Writer, value : Double) -> Unit {
+  self.write_u64_be(value.reinterpret_as_uint64().reinterpret_as_int64())
+}
+
+///|
 /// 原样写一段字节。
 pub fn Writer::write_bytes(self : Writer, data : Bytes) -> Unit {
   for i in 0..<data.length() {

@@ -237,6 +237,37 @@ fn LayerPixels::fill_alpha(self : LayerPixels, value : Double) -> Unit {
 }
 
 ///|
+/// 图层像素的矩形。
+pub fn LayerPixels::rect(self : LayerPixels) -> @layer.LayerRect {
+  self.rect
+}
+
+///|
+/// 宽度。
+pub fn LayerPixels::width(self : LayerPixels) -> Int32 {
+  self.width
+}
+
+///|
+/// 高度。
+pub fn LayerPixels::height(self : LayerPixels) -> Int32 {
+  self.height
+}
+
+///|
+/// 导出 8 位 RGBA 字节流，供 PNG 编码与差分使用。
+pub fn LayerPixels::to_rgba8(self : LayerPixels) -> Bytes {
+  let writer = @io.Writer::new()
+  for index in 0..<(self.width * self.height) {
+    writer.write_u8(round_byte(self.r[index]))
+    writer.write_u8(round_byte(self.g[index]))
+    writer.write_u8(round_byte(self.b[index]))
+    writer.write_u8(round_byte(self.a[index]))
+  }
+  writer.to_bytes()
+}
+
+///|
 /// 合成画布：RGBA 四分量按像素连续存放，**未预乘**。
 ///
 /// 初始状态是全透明黑。`to_rgba8` 输出的字节序是 R、G、B、A，

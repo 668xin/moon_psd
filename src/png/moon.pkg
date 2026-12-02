@@ -1,0 +1,9 @@
+import {
+  "aoliaoxiaoxin/moon_psd/src/io",
+  "aoliaoxiaoxin/moon_psd/src/error",
+  "moonbitlang/core/compress/zlib",
+}
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/compress/zlib" ],
+)

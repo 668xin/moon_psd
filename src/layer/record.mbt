@@ -253,7 +253,10 @@ pub fn LayerRecord::section_divider(self : LayerRecord) -> Int32? {
 /// 是否为图层组标记（开始或结束）。
 pub fn LayerRecord::is_group_marker(self : LayerRecord) -> Bool {
   match self.section_divider() {
-    Some(_) => true
+    Some(kind) =>
+      kind == @spec.section_divider_open_folder ||
+      kind == @spec.section_divider_closed_folder ||
+      kind == @spec.section_divider_bounding
     None => false
   }
 }

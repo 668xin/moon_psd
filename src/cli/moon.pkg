@@ -1,12 +1,18 @@
 import {
   "moonbitlang/core/env",
   "aoliaoxiaoxin/moon_psd/src/spec",
+  "aoliaoxiaoxin/moon_psd/src/error",
   "aoliaoxiaoxin/moon_psd/src/header",
   "aoliaoxiaoxin/moon_psd/src/color",
   "aoliaoxiaoxin/moon_psd/src/resource",
   "aoliaoxiaoxin/moon_psd/src/layer",
   "aoliaoxiaoxin/moon_psd/src/channel",
   "aoliaoxiaoxin/moon_psd/src/validate",
+  "aoliaoxiaoxin/moon_psd/src/composite",
+  "aoliaoxiaoxin/moon_psd/src/png",
+  "aoliaoxiaoxin/moon_psd/src/build",
+  "aoliaoxiaoxin/moon_psd/src/roundtrip",
+  "aoliaoxiaoxin/moon_psd/src/writer",
 }
 
 pkgtype(kind: "executable")

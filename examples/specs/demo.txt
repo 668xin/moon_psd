@@ -1,0 +1,12 @@
+canvas 200 150
+mode rgb
+format psd
+background 24 24 24
+
+layer "Background" 0 0 200 150 24 24 24 255 opacity=255 blend=norm
+group "Group 1" open
+layer "Red" 20 20 70 70 220 40 40 255 opacity=200 blend=mul
+layer "Blue" 60 50 70 70 40 80 220 255
+endgroup
+text "Title" 10 10 180 40 "Moon PSD" font=Arial size=28 color=255,255,255
+adjustment "Brightness" 0 0 200 150 kind=brightness brightness=20 contrast=10

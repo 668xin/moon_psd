@@ -27,6 +27,7 @@ venv/
 
 # 语料与临时产物
 corpus/
+tests/fixtures/
 *.diff.json
 
 # 日志

@@ -4,16 +4,19 @@ PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang
 
 仓库：[GitHub](https://github.com/668xin/moon_psd) · [Gitee](https://gitee.com/aoliaoxiaoxin/moon_psd)
 
-> 状态：**S0–S7 已完成**。文件头、四分区、色彩模式数据、图像资源块、
+> 状态：**S0–S8 已完成**。文件头、四分区、色彩模式数据、图像资源块、
 > 图层记录与图层树、蒙版结构与附加信息块已可解析，Raw / RLE / ZIP / ZIP+预测
 > 四种通道压缩与 1/8/16/32 位深已可解码；图层蒙版（含 `-3` 真实蒙版）、27 种混合模式
 > 与合成管线（剪贴、组隔离、可见性、画布裁剪）已接入库层；
 > RGB / CMYK / Lab / Gray 互转、Adobe 描述符、EngineData 与文字图层（`TySh`）、
 > 矢量蒙版路径（`vmsk`）也已可解析；
-> **写盘器**可按解析结果往返写回，也能从零创建像素图层与图层组并生成完整 PSD/PSB；
-> **校验器**按 error / warning / info 分级列出结构问题，并支持两份文件的结构差分；
-> `info` / `layers` / `channels` / `validate` / `diff` 命令均已接入。
-> 216 个测试，`check --deny-warn` 零警告。后续按 S8 推进（CLI 补全与文档收尾）。
+> **写盘器**可按解析结果往返写回，也能从零创建像素图层、图层组、文字图层与调整图层；
+> **校验器**按 error / warning / info 分级列出结构问题，并支持两份文件的结构差分与
+> 像素级往返校验；
+> `info` / `layers` / `channels` / `check` / `diff` / `dump` / `build` / `roundtrip` / `rewrite` / `bench`
+> 已全部接入，均支持 `--json`。
+> 256 个测试，`check --deny-warn` 零警告；127 个 psd-tools 真实样本全部解析、
+> 校验与往返通过，字段级对照无差异（见 [真实样本报告](docs/真实样本报告.md)）。
 
 ## 这是什么
 
@@ -35,9 +38,9 @@ Moon PSD 的目标是让 MoonBit 程序能够原生地打开、解析、合成�
 | 蒙版 | ✅ 用户蒙版 / 真实用户蒙版通道按蒙版矩形解码，反相、停用与默认颜色 |
 | 合成 | ✅ 27 种像素级混合模式 + Pass Through，剪贴蒙版、组隔离、蒙版接入、画布裁剪 |
 | 文本与矢量 | EngineData 解析、贝塞尔路径 |
-| 写盘 | 从图层树生成合规文件、`parse → write → parse` 往返校验 |
-| 校验 | 结构校验器、分级诊断、机器可读输出 |
-| CLI | ✅ `info` / `layers` / `channels`；S8 补 `render` / `dump` / `build` / `check` |
+| 写盘 | 从图层树生成合规文件、像素层 / 组 / 文字层 / 调整层创建、`parse → write → parse` 往返校验 |
+| 校验 | 结构校验器、分级诊断、机器可读输出、像素级往返比对 |
+| CLI | ✅ `info` / `layers` / `channels` / `check` / `diff` / `dump` / `build` / `roundtrip` / `rewrite` / `bench`，全部支持 `--json` |
 
 明确不做：图层效果渲染、3D 图层、视频图层、Photoshop 专有色彩管理引擎。
 
@@ -194,13 +197,14 @@ match result {
 当前简化：调整层 / 文字层按「像素数据无关」跳过，不做效果渲染；图层组蒙版只给警告；
 `Mtrn` / `Mt16` / `Mt32` 是合并结果，不参与逐层合成。
 
-## 校验与差分
+## 校验、导出与生成
 
-`validate` 只读不修，按 error / warning / info 分级列出结构问题，每条带字段、偏移与规则代号：
+`check` 只读不修，按 error / warning / info 分级列出结构问题，每条带字段、偏移与规则代号
+（`validate` 是同义命令）：
 
 ```bash
-moon run src/cli --target js -- validate sample.psd
-moon run src/cli --target js -- validate sample.psd --json
+moon run src/cli --target js -- check sample.psd
+moon run src/cli --target js -- check sample.psd --json
 ```
 
 ```text
@@ -229,6 +233,64 @@ moon run src/cli --target js -- diff before.psd after.psd
 | header.width | 100 | 120 |
 ```
 
+`dump` 把某一层的像素（含蒙版）解码成 PNG。序号是图层记录顺序，从 0 开始：
+
+```bash
+moon run src/cli --target js -- dump sample.psd 0 out.png
+```
+
+`build` 从纯文本描述文件生成 PSD / PSB，支持像素图层、图层组、文字图层与调整图层：
+
+```bash
+moon run src/cli --target js -- build examples/specs/demo.txt out.psd
+```
+
+描述文件一行一条指令，`#` 后是注释，名字与文字可用双引号：
+
+```text
+canvas 200 150          # 画布尺寸（必须）
+mode rgb                # rgb | gray
+format psd              # psd | psb
+background 24 24 24     # 合并图像底色；给 4 个分量即带 alpha
+
+layer "Background" 0 0 200 150 24 24 24 255 opacity=255 blend=norm
+group "Group 1" open
+layer "Red" 20 20 70 70 220 40 40 255 opacity=200 blend=mul
+endgroup
+text "Title" 10 10 180 40 "Moon PSD" font=Arial size=28 color=255,255,255
+adjustment "Brightness" 0 0 200 150 kind=brightness brightness=20 contrast=10
+```
+
+坐标统一是「左上角 x y + 宽高 w h」。可选的 `hidden` / `clipping` 分别对应隐藏与剪贴。
+
+`roundtrip` 执行 `parse → write → parse`，同时比对结构字段与逐通道像素：
+
+```bash
+moon run src/cli --target js -- roundtrip sample.psd
+moon run src/cli --target js -- roundtrip sample.psd --json
+```
+
+`rewrite` 只做解析与重写，不比对，适合把文件「洗」成规范布局：
+
+```bash
+moon run src/cli --target js -- rewrite sample.psd clean.psd
+```
+
+`bench` 在进程内重复解析与重写，报告平均耗时，避免把 Node 启动时间算进去：
+
+```bash
+moon run src/cli --target js -- bench sample.psd 10
+```
+
+四个可运行示例在 `examples/`：读图层树、导出图层 PNG、从描述文件生成、结构校验报告。
+
+```bash
+moon run examples/read_tree --target js -- tests/fixtures/group.psd
+moon run examples/export_layer --target js -- tests/fixtures/2layers.psd 1 out.png
+moon run examples/build_document --target js -- examples/specs/demo.txt out.psd
+moon run examples/validate_file --target js -- tests/fixtures/1layer.psd
+```
+
 ## 写盘 API
 
 `src/writer` 有两层：图层栈负责「造」，`Document` 负责「拼分区」。
@@ -250,8 +312,24 @@ let bytes = doc.to_bytes()
 
 往返写回时，把解析出的分区内容交给 `Document::new`；图层与资源由
 `write_layer_and_mask` / `resources_bytes` 重新序列化，所有长度字段现算。
-图层组用 `LayerSpec::set_group(1)` / `(3)` 写起止标记；
-文字层、调整层通过 `add_tag("TySh", ...)` / `add_tag("SoCo", ...)` 透传附加块。
+图层组用 `LayerStack::begin_group(name, open)` / `end_group()` 成对写入；
+文字层与调整层有专用入口：
+
+```moonbit
+stack.begin_group("文字与调整", true)
+stack.add(@writer.LayerSpec::new_text(
+  "标题", "Moon PSD", "Arial", 28.0, 8, 8, 192, 48, 1.0, 1.0, 1.0,
+))
+stack.add(@writer.LayerSpec::new_adjustment(
+  "亮度", 0, 0, 200, 150,
+  @writer.AdjustmentKind::BrightnessContrast(20, 10),
+))
+stack.end_group()
+```
+
+`new_text` 生成 `TySh`（描述符 + EngineData），`new_adjustment` 支持
+`SolidColor`（`SoCo`）与 `BrightnessContrast`（`brit`）。写出的文件已用
+psd-tools 1.27.0 打开验证：图层种类、数量、名称、可见性、不透明度、混合模式与边界一致。
 
 ## 色彩、文本与矢量 API
 
@@ -290,6 +368,8 @@ match @vector.VectorPath::from_record(record) {
 | [项目申报书](项目申报书.md) | 项目定位、生态空白论证、核心功能范围、预期验收产物、参考边界 |
 | [开发计划书](开发计划书.md) | 活动要求对齐、技术前提、目录结构、S0–S8 阶段与提交计划、代码量估算、风险对策 |
 | [docs/格式笔记.md](docs/格式笔记.md) | 实测的字段偏移与踩坑记录（S0 起持续补充） |
+| [docs/真实样本报告.md](docs/真实样本报告.md) | 127 个 psd-tools 样本的解析、校验、往返与字段对照结果 |
+| [docs/性能基准.md](docs/性能基准.md) | 解析 / 写盘耗时，与 psd-tools 的量级对比 |
 | [ACCEPTANCE.md](ACCEPTANCE.md) | 每条验收标准 ↔ 可执行命令与结果（随阶段补全） |
 
 ## 许可证

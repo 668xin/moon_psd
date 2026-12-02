@@ -17,6 +17,23 @@ extern "js" fn read_file(path : String) -> Bytes =
   #|}
 
 ///|
+/// 按 UTF-8 读取文本文件（描述文件用）。
+extern "js" fn read_text_file(path : String) -> String =
+  #|(path) => require("fs").readFileSync(String(path), "utf8")
+
+///|
+/// 毫秒级时间戳，用于 `bench`。
+extern "js" fn now_ms() -> Double =
+  #|() => Date.now()
+
+///|
+/// 写出二进制文件。
+extern "js" fn write_file(path : String, data : Bytes) -> Unit =
+  #|(path, data) => {
+  #|  require("fs").writeFileSync(String(path), Buffer.from(data));
+  #|}
+
+///|
 /// 程序入口。
 fn main {
   let args = user_args()
@@ -25,35 +42,35 @@ fn main {
     return
   }
   let command = args[0]
+  let json = has_flag(args, "--json")
   if command == "info" {
     if args.length() < 2 {
       println("error: info 需要一个文件路径")
       print_usage()
       return
     }
-    cmd_info(args[1])
+    cmd_info(args[1], json)
   } else if command == "layers" {
     if args.length() < 2 {
       println("error: layers 需要一个文件路径")
       print_usage()
       return
     }
-    let show_tags = args.length() >= 3 && args[2] == "--tags"
-    cmd_layers(args[1], show_tags)
+    let show_tags = has_flag(args, "--tags")
+    cmd_layers(args[1], show_tags, json)
   } else if command == "channels" {
     if args.length() < 2 {
       println("error: channels 需要一个文件路径")
       print_usage()
       return
     }
-    cmd_channels(args[1])
-  } else if command == "validate" {
+    cmd_channels(args[1], json)
+  } else if command == "validate" || command == "check" {
     if args.length() < 2 {
-      println("error: validate 需要一个文件路径")
+      println("error: check 需要一个文件路径")
       print_usage()
       return
     }
-    let json = args.length() >= 3 && args[2] == "--json"
     cmd_validate(args[1], json)
   } else if command == "diff" {
     if args.length() < 3 {
@@ -62,6 +79,49 @@ fn main {
       return
     }
     cmd_diff(args[1], args[2])
+  } else if command == "dump" {
+    if args.length() < 4 {
+      println("error: dump 需要 <文件> <图层序号> <输出.png>")
+      print_usage()
+      return
+    }
+    cmd_dump(args[1], args[2], args[3], json)
+  } else if command == "build" {
+    if args.length() < 3 {
+      println("error: build 需要 <描述文件> <输出.psd>")
+      print_usage()
+      return
+    }
+    cmd_build(args[1], args[2], json)
+  } else if command == "roundtrip" {
+    if args.length() < 2 {
+      println("error: roundtrip 需要一个文件路径")
+      print_usage()
+      return
+    }
+    cmd_roundtrip(args[1], json)
+  } else if command == "rewrite" {
+    if args.length() < 3 {
+      println("error: rewrite 需要 <输入> <输出>")
+      print_usage()
+      return
+    }
+    cmd_rewrite(args[1], args[2], json)
+  } else if command == "bench" {
+    if args.length() < 2 {
+      println("error: bench 需要一个文件路径")
+      print_usage()
+      return
+    }
+    let iterations = if args.length() >= 3 {
+      match parse_int_text(args[2]) {
+        Some(v) => v
+        None => 5
+      }
+    } else {
+      5
+    }
+    cmd_bench(args[1], iterations, json)
   } else if command == "help" || command == "--help" || command == "-h" {
     print_usage()
   } else {
@@ -71,9 +131,24 @@ fn main {
 }
 
 ///|
+/// 参数里是否有某个开关。
+fn has_flag(args : Array[String], flag : String) -> Bool {
+  for arg in args {
+    if arg == flag {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// `info`：打印文件头、四分区布局、色彩模式数据与图像资源摘要。
-fn cmd_info(path : String) -> Unit {
+fn cmd_info(path : String, json : Bool) -> Unit {
   let data = read_file(path)
+  if json {
+    print_info_json(path, data)
+    return
+  }
   println("moon_psd info")
   println("")
   println("文件      \{path}")
@@ -153,8 +228,12 @@ fn cmd_info(path : String) -> Unit {
 
 ///|
 /// `layers`：打印图层树与每层摘要。`show_tags` 为真时逐层展开附加信息块。
-fn cmd_layers(path : String, show_tags : Bool) -> Unit {
+fn cmd_layers(path : String, show_tags : Bool, json : Bool) -> Unit {
   let data = read_file(path)
+  if json {
+    print_layers_json(path, data, show_tags)
+    return
+  }
   println("moon_psd layers")
   println("")
   println("文件      \{path}")
@@ -235,8 +314,12 @@ fn cmd_layers(path : String, show_tags : Bool) -> Unit {
 ///
 /// 蒙版通道（-2 / -3）的尺寸取**蒙版矩形**，与图层矩形通常不同；
 /// 空蒙版只有 2 字节压缩方式，没有像素可解码。
-fn cmd_channels(path : String) -> Unit {
+fn cmd_channels(path : String, json : Bool) -> Unit {
   let data = read_file(path)
+  if json {
+    print_channels_json(path, data)
+    return
+  }
   println("moon_psd channels")
   println("")
   println("文件      \{path}")
@@ -289,10 +372,22 @@ fn cmd_channels(path : String) -> Unit {
       if is_mask {
         label = label + "(蒙版)"
         match record.mask() {
-          Some(mask) => {
-            width = mask.rect().width()
-            height = mask.rect().height()
-          }
+          Some(mask) =>
+            if id == @spec.channel_id_real_mask {
+              match mask.real_rect() {
+                Some(real) => {
+                  width = real.width()
+                  height = real.height()
+                }
+                None => {
+                  width = mask.rect().width()
+                  height = mask.rect().height()
+                }
+              }
+            } else {
+              width = mask.rect().width()
+              height = mask.rect().height()
+            }
           None => ()
         }
         if width <= 0 || height <= 0 {
@@ -338,6 +433,16 @@ fn sample_summary(data : @channel.ChannelData) -> String {
   if data.sample_count() == 0 {
     return "（无样本）"
   }
+  let (minimum, maximum, mean) = sample_stats(data)
+  "min \{fmt3(minimum)}  max \{fmt3(maximum)}  mean \{fmt3(mean)}"
+}
+
+///|
+/// 样本的最小、最大与均值。32 位浮点通道可能超出 [0, 1]，按原值统计。
+fn sample_stats(data : @channel.ChannelData) -> (Double, Double, Double) {
+  if data.sample_count() == 0 {
+    return (0.0, 0.0, 0.0)
+  }
   let mut minimum = 0.0
   let mut maximum = 0.0
   let mut sum = 0.0
@@ -364,7 +469,7 @@ fn sample_summary(data : @channel.ChannelData) -> String {
       }
     }
   }
-  "min \{fmt3(minimum)}  max \{fmt3(maximum)}  mean \{fmt3(sum / data.sample_count().to_double())}"
+  (minimum, maximum, sum / data.sample_count().to_double())
 }
 
 ///|
@@ -582,6 +687,598 @@ fn cmd_diff(left_path : String, right_path : String) -> Unit {
 }
 
 ///|
+/// `info --json`：头部、分区、资源清单的机器可读版本。
+fn print_info_json(path : String, data : Bytes) -> Unit {
+  let header = match @header.FileHeader::parse(data) {
+    Err(e) => {
+      println(
+        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
+      )
+      return
+    }
+    Ok(v) => v
+  }
+  let layout = match @header.SectionLayout::parse(data) {
+    Err(e) => {
+      println(
+        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
+      )
+      return
+    }
+    Ok(v) => v
+  }
+  let out = StringBuilder()
+  out.write_string("{\"file\":\"\{json_escape(path)}\",")
+  out.write_string("\"size\":\{data.length()},")
+  out.write_string(
+    "\"format\":\"\{if header.is_psb() { "PSB" } else { "PSD" }}\",",
+  )
+  out.write_string("\"width\":\{header.width},\"height\":\{header.height},")
+  out.write_string("\"channels\":\{header.channels},")
+  out.write_string("\"depth\":\"\{header.depth}\",")
+  out.write_string("\"color_mode\":\"\{header.color_mode}\",")
+  out.write_string("\"sections\":{")
+  out.write_string("\"color_mode_data\":\{span_json(layout.color_mode_data)},")
+  out.write_string("\"image_resources\":\{span_json(layout.image_resources)},")
+  out.write_string("\"layer_and_mask\":\{span_json(layout.layer_and_mask)},")
+  out.write_string("\"image_data\":\{span_json(layout.image_data)}},")
+  out.write_string("\"resources\":[")
+  match
+    @resource.ImageResources::parse_at(
+      layout.image_resources.slice(data),
+      layout.image_resources.offset,
+    ) {
+    Err(e) =>
+      out.write_string("],\"resource_error\":\"\{json_escape("\{e}")}\"}")
+    Ok(resources) => {
+      for i in 0..<resources.items().length() {
+        if i > 0 {
+          out.write_string(",")
+        }
+        let item = resources.items()[i]
+        out.write_string("{\"id\":\{item.id},")
+        out.write_string("\"name\":\"\{json_escape(item.name)}\",")
+        out.write_string("\"kind\":\"\{item.kind()}\",")
+        out.write_string("\"bytes\":\{item.data.length()},")
+        out.write_string("\"summary\":\"\{json_escape(item.summary())}\"}")
+      }
+      out.write_string("]}")
+    }
+  }
+  println(out.to_string())
+}
+
+///|
+/// 记录是否为组标记。`lsct` 的 0 表示普通图层，1/2 为组头，3 为组边界。
+fn is_group_record(record : @layer.LayerRecord) -> Bool {
+  match record.section_divider() {
+    Some(1) | Some(2) | Some(3) => true
+    _ => false
+  }
+}
+
+///|
+/// `layers --json`：图层记录清单。
+fn print_layers_json(path : String, data : Bytes, show_tags : Bool) -> Unit {
+  let header = match @header.FileHeader::parse(data) {
+    Err(e) => {
+      println(
+        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
+      )
+      return
+    }
+    Ok(v) => v
+  }
+  let layout = match @header.SectionLayout::parse(data) {
+    Err(e) => {
+      println(
+        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
+      )
+      return
+    }
+    Ok(v) => v
+  }
+  let lam = match
+    @layer.LayerAndMask::parse(
+      layout.layer_and_mask.slice(data),
+      header.is_psb(),
+      layout.layer_and_mask.offset,
+    ) {
+    Err(e) => {
+      println(
+        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
+      )
+      return
+    }
+    Ok(v) => v
+  }
+  let info = lam.layer_info()
+  let tree = @layer.LayerTree::build(info.layers())
+  let out = StringBuilder()
+  out.write_string("{\"file\":\"\{json_escape(path)}\",")
+  out.write_string(
+    "\"format\":\"\{if header.is_psb() { "PSB" } else { "PSD" }}\",",
+  )
+  out.write_string("\"width\":\{header.width},\"height\":\{header.height},")
+  out.write_string("\"records\":\{info.layers().length()},")
+  out.write_string("\"layers\":\{tree.leaf_count()},")
+  out.write_string(
+    "\"degraded\":\{if tree.is_degraded() { "true" } else { "false" }},",
+  )
+  out.write_string("\"items\":[")
+  for i in 0..<info.layers().length() {
+    if i > 0 {
+      out.write_string(",")
+    }
+    let record = info.layers()[i]
+    let rect = record.rect()
+    out.write_string("{\"index\":\{i},")
+    out.write_string("\"name\":\"\{json_escape(record.display_name())}\",")
+    out.write_string(
+      "\"group\":\{if is_group_record(record) { "true" } else { "false" }},",
+    )
+    out.write_string("\"divider\":")
+    match record.section_divider() {
+      Some(value) => out.write_string("\{value}")
+      None => out.write_string("null")
+    }
+    out.write_string(",")
+    out.write_string(
+      "\"visible\":\{if record.is_visible() { "true" } else { "false" }},",
+    )
+    out.write_string(
+      "\"clipping\":\{if record.is_clipping() { "true" } else { "false" }},",
+    )
+    out.write_string("\"blend\":\"\{json_escape(record.blend_key())}\",")
+    out.write_string("\"opacity\":\{record.opacity()},")
+    out.write_string(
+      "\"rect\":{\"top\":\{rect.top()},\"left\":\{rect.left()},\"bottom\":\{rect.bottom()},\"right\":\{rect.right()}},",
+    )
+    out.write_string("\"channels\":\{record.channel_count()}")
+    if show_tags {
+      out.write_string(",\"tags\":[")
+      for j in 0..<record.tagged_blocks().length() {
+        if j > 0 {
+          out.write_string(",")
+        }
+        let tag = record.tagged_blocks()[j]
+        out.write_string("{\"key\":\"\{json_escape(tag.key())}\",")
+        out.write_string("\"kind\":\"\{tag.kind()}\",")
+        out.write_string("\"bytes\":\{tag.data().length()}}")
+      }
+      out.write_string("]")
+    }
+    out.write_string("}")
+  }
+  out.write_string("]}")
+  println(out.to_string())
+}
+
+///|
+/// `channels --json`：逐层逐通道的解码统计。
+fn print_channels_json(path : String, data : Bytes) -> Unit {
+  let header = match @header.FileHeader::parse(data) {
+    Err(e) => {
+      println(
+        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
+      )
+      return
+    }
+    Ok(v) => v
+  }
+  let layout = match @header.SectionLayout::parse(data) {
+    Err(e) => {
+      println(
+        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
+      )
+      return
+    }
+    Ok(v) => v
+  }
+  let lam = match
+    @layer.LayerAndMask::parse(
+      layout.layer_and_mask.slice(data),
+      header.is_psb(),
+      layout.layer_and_mask.offset,
+    ) {
+    Err(e) => {
+      println(
+        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
+      )
+      return
+    }
+    Ok(v) => v
+  }
+  let out = StringBuilder()
+  out.write_string("{\"file\":\"\{json_escape(path)}\",")
+  out.write_string(
+    "\"format\":\"\{if header.is_psb() { "PSB" } else { "PSD" }}\",",
+  )
+  out.write_string("\"depth\":\"\{header.depth}\",")
+  out.write_string("\"layers\":[")
+  let info = lam.layer_info()
+  let mut first_layer = true
+  for record in info.layers() {
+    if record.channel_count() == 0 {
+      continue
+    }
+    if !first_layer {
+      out.write_string(",")
+    }
+    first_layer = false
+    out.write_string("{\"name\":\"\{json_escape(record.display_name())}\",")
+    out.write_string("\"channels\":[")
+    let mut first_channel = true
+    for channel in record.channels() {
+      let id = channel.id()
+      let is_mask = id == @spec.channel_id_user_mask ||
+        id == @spec.channel_id_real_mask
+      let mut width = record.rect().width()
+      let mut height = record.rect().height()
+      if is_mask {
+        match record.mask() {
+          Some(mask) =>
+            if id == @spec.channel_id_real_mask {
+              match mask.real_rect() {
+                Some(real) => {
+                  width = real.width()
+                  height = real.height()
+                }
+                None => {
+                  width = mask.rect().width()
+                  height = mask.rect().height()
+                }
+              }
+            } else {
+              width = mask.rect().width()
+              height = mask.rect().height()
+            }
+          None => ()
+        }
+      }
+      let raw = match info.channel_data(channel) {
+        None => None
+        Some(v) => Some(v)
+      }
+      let decoded = match raw {
+        None => None
+        Some(bytes) =>
+          match
+            @channel.ChannelData::decode(
+              bytes,
+              width,
+              height,
+              header.depth,
+              header.is_psb(),
+            ) {
+            Ok(v) => Some(v)
+            Err(_) => None
+          }
+      }
+      if !first_channel {
+        out.write_string(",")
+      }
+      first_channel = false
+      out.write_string("{\"id\":\{id},")
+      out.write_string("\"label\":\"\{json_escape(channel.label())}\",")
+      out.write_string("\"mask\":\{if is_mask { "true" } else { "false" }},")
+      out.write_string("\"width\":\{width},\"height\":\{height},")
+      match decoded {
+        None => out.write_string("\"ok\":false}")
+        Some(value) => {
+          let (minimum, maximum, mean) = sample_stats(value)
+          out.write_string("\"ok\":true,")
+          out.write_string("\"compression\":\"\{value.compression()}\",")
+          out.write_string("\"bytes\":\{value.bytes().length()},")
+          out.write_string("\"min\":\{fmt3(minimum)},")
+          out.write_string("\"max\":\{fmt3(maximum)},")
+          out.write_string("\"mean\":\{fmt3(mean)}}")
+        }
+      }
+    }
+    out.write_string("]}")
+  }
+  out.write_string("]}")
+  println(out.to_string())
+}
+
+///|
+/// 一个 span 的 JSON 对象。
+fn span_json(span : @header.Span) -> String {
+  "{\"offset\":\{span.offset},\"length\":\{span.length}}"
+}
+
+///|
+/// `dump`：把指定序号的图层解码成 PNG。
+fn cmd_dump(
+  path : String,
+  index_text : String,
+  out_path : String,
+  json : Bool,
+) -> Unit {
+  let index = match parse_int_text(index_text) {
+    None => {
+      println("error: 图层序号必须是整数")
+      return
+    }
+    Some(v) => v
+  }
+  let data = read_file(path)
+  let header = match @header.FileHeader::parse(data) {
+    Err(e) => {
+      println("文件头解析失败  \{e}")
+      return
+    }
+    Ok(v) => v
+  }
+  let layout = match @header.SectionLayout::parse(data) {
+    Err(e) => {
+      println("解析失败  \{e}")
+      return
+    }
+    Ok(v) => v
+  }
+  let lam = match
+    @layer.LayerAndMask::parse(
+      layout.layer_and_mask.slice(data),
+      header.is_psb(),
+      layout.layer_and_mask.offset,
+    ) {
+    Err(e) => {
+      println("图层解析失败  \{e}")
+      return
+    }
+    Ok(v) => v
+  }
+  let records = lam.layer_info().layers()
+  if index < 0 || index >= records.length() {
+    println(
+      "error: 图层序号 \{index} 越界（共 \{records.length()} 条记录）",
+    )
+    return
+  }
+  let record = records[index]
+  let pixels = match
+    @composite.LayerPixels::decode(
+      lam.layer_info(),
+      record,
+      header.depth,
+      header.is_psb(),
+      16_777_216,
+    ) {
+    Err(e) => {
+      println("图层像素解码失败  \{e}")
+      return
+    }
+    Ok(None) => {
+      println(
+        "error: 图层 \{record.display_name()} 没有可导出的像素（组标记或文字/调整层）",
+      )
+      return
+    }
+    Ok(Some(v)) => v
+  }
+  let rgba = pixels.to_rgba8()
+  let png = match @png.encode_rgba8(pixels.width(), pixels.height(), rgba) {
+    Err(e) => {
+      println("PNG 编码失败  \{e}")
+      return
+    }
+    Ok(v) => v
+  }
+  write_file(out_path, png)
+  if json {
+    println(
+      "{\"file\":\"\{json_escape(path)}\",\"layer\":\{index},\"name\":\"\{json_escape(record.display_name())}\",\"width\":\{pixels.width()},\"height\":\{pixels.height()},\"png_bytes\":\{png.length()},\"output\":\"\{json_escape(out_path)}\"}",
+    )
+  } else {
+    println(
+      "已导出  \{record.display_name()}  \{pixels.width()}×\{pixels.height()}  \{png.length()} 字节  ->  \{out_path}",
+    )
+  }
+}
+
+///|
+/// `build`：把描述文件编译成 PSD / PSB。
+fn cmd_build(spec_path : String, out_path : String, json : Bool) -> Unit {
+  let text = read_text_file(spec_path)
+  let spec = match @build.parse_spec(text) {
+    Err(e) => {
+      println("描述文件解析失败  \{e}")
+      return
+    }
+    Ok(v) => v
+  }
+  let bytes = match @build.build_document(spec) {
+    Err(e) => {
+      println("生成失败  \{e}")
+      return
+    }
+    Ok(v) => v
+  }
+  write_file(out_path, bytes)
+  if json {
+    println(
+      "{\"ok\":true,\"output\":\"\{json_escape(out_path)}\",\"bytes\":\{bytes.length()},\"width\":\{spec.width()},\"height\":\{spec.height()},\"psb\":\{if spec.is_psb() { "true" } else { "false" }},\"items\":\{spec.items().length()}}",
+    )
+  } else {
+    println(
+      "已生成  \{out_path}  \{bytes.length()} 字节  画布 \{spec.width()}×\{spec.height()}  \{spec.items().length()} 条图层指令",
+    )
+  }
+}
+
+///|
+/// `roundtrip`：`parse → write → parse` 的结构与像素一致性。
+fn cmd_roundtrip(path : String, json : Bool) -> Unit {
+  let data = read_file(path)
+  match @roundtrip.verify(data) {
+    Err(e) => println("往返校验失败  \{e}")
+    Ok(report) =>
+      if json {
+        println(report.to_json())
+      } else {
+        println("moon_psd roundtrip")
+        println("")
+        println("文件      \{path}")
+        println(report.to_text())
+      }
+  }
+}
+
+///|
+/// 解析十进制整数参数。
+fn parse_int_text(text : String) -> Int32? {
+  let chars = text.to_array()
+  if chars.length() == 0 {
+    return None
+  }
+  let mut i = 0
+  let mut sign = 1
+  if chars[0] == '-' {
+    sign = -1
+    i = 1
+  }
+  let mut value = 0
+  while i < chars.length() {
+    let c = chars[i]
+    if c < '0' || c > '9' {
+      return None
+    }
+    value = value * 10 + (c.to_int() - '0'.to_int())
+    i += 1
+  }
+  Some(sign * value)
+}
+
+///|
+/// JSON 字符串转义。
+fn json_escape(value : String) -> String {
+  let out = StringBuilder()
+  for c in value {
+    if c == '"' {
+      out.write_string("\\\"")
+    } else if c == '\\' {
+      out.write_string("\\\\")
+    } else if c == '\n' {
+      out.write_string("\\n")
+    } else if c == '\r' {
+      out.write_string("\\r")
+    } else {
+      out.write_char(c)
+    }
+  }
+  out.to_string()
+}
+
+///|
+/// `rewrite`：解析后按规范重新序列化，写出一份新文件。
+fn cmd_rewrite(path : String, out_path : String, json : Bool) -> Unit {
+  let data = read_file(path)
+  match @roundtrip.rewrite(data) {
+    Err(e) => println("重写失败  \{e}")
+    Ok(bytes) => {
+      write_file(out_path, bytes)
+      if json {
+        println(
+          "{\"ok\":true,\"input\":\"\{json_escape(path)}\",\"output\":\"\{json_escape(out_path)}\",\"input_bytes\":\{data.length()},\"output_bytes\":\{bytes.length()}}",
+        )
+      } else {
+        println(
+          "已重写  \{path}  ->  \{out_path}  \{data.length()} → \{bytes.length()} 字节",
+        )
+      }
+    }
+  }
+}
+
+///|
+/// `bench`：在进程内重复解析与重写图层分区，报告平均耗时。
+fn cmd_bench(path : String, iterations_arg : Int32, json : Bool) -> Unit {
+  let iterations = if iterations_arg < 1 {
+    1
+  } else if iterations_arg > 100 {
+    100
+  } else {
+    iterations_arg
+  }
+  let data = read_file(path)
+  let first = match bench_parse(data) {
+    Err(e) => {
+      println("解析失败  \{e}")
+      return
+    }
+    Ok(v) => v
+  }
+  let (resource_count, layer_count) = first
+  let start = now_ms()
+  for _ in 0..<iterations {
+    let _ = bench_parse(data)
+  }
+  let parse_ms = (now_ms() - start) / iterations.to_double()
+  let header = @header.FileHeader::parse(data).unwrap()
+  let layout = @header.SectionLayout::parse(data).unwrap()
+  let mut write_ms = 0.0
+  if layout.layer_and_mask.length > 0 {
+    let lam = @layer.LayerAndMask::parse(
+      layout.layer_and_mask.slice(data),
+      header.is_psb(),
+      layout.layer_and_mask.offset,
+    ).unwrap()
+    let start_write = now_ms()
+    for _ in 0..<iterations {
+      let _ = @writer.write_layer_and_mask(lam, header.is_psb())
+    }
+    write_ms = (now_ms() - start_write) / iterations.to_double()
+  }
+  if json {
+    println(
+      "{\"file\":\"\{json_escape(path)}\",\"bytes\":\{data.length()},\"iterations\":\{iterations},\"parse_ms\":\{fmt3(parse_ms)},\"write_ms\":\{fmt3(write_ms)},\"resources\":\{resource_count},\"layers\":\{layer_count}}",
+    )
+  } else {
+    println("moon_psd bench")
+    println("")
+    println("文件      \{path}  \{data.length()} 字节")
+    println("迭代      \{iterations} 次")
+    println(
+      "解析      \{fmt3(parse_ms)} ms/次  （资源 \{resource_count} 块，图层 \{layer_count} 条）",
+    )
+    println("重写      \{fmt3(write_ms)} ms/次  （Layer and Mask 分区）")
+  }
+}
+
+///|
+/// 完整跑一遍解析链路，返回资源块数与图层记录数。
+fn bench_parse(data : Bytes) -> Result[(Int32, Int32), @error.PsdError] {
+  let header = match @header.FileHeader::parse(data) {
+    Err(e) => return Err(e)
+    Ok(v) => v
+  }
+  let layout = match @header.SectionLayout::parse(data) {
+    Err(e) => return Err(e)
+    Ok(v) => v
+  }
+  let resources = match
+    @resource.ImageResources::parse_at(
+      layout.image_resources.slice(data),
+      layout.image_resources.offset,
+    ) {
+    Err(e) => return Err(e)
+    Ok(v) => v
+  }
+  let lam = match
+    @layer.LayerAndMask::parse(
+      layout.layer_and_mask.slice(data),
+      header.is_psb(),
+      layout.layer_and_mask.offset,
+    ) {
+    Err(e) => return Err(e)
+    Ok(v) => v
+  }
+  Ok((resources.items().length(), lam.layer_count()))
+}
+
+///|
 /// 用法说明。
 fn print_usage() -> Unit {
   println("moon_psd — PSD / PSB 分层图像文档工具")
@@ -597,14 +1294,30 @@ fn print_usage() -> Unit {
   println(
     "  channels <文件> 解码图层通道并打印压缩方式与样本统计",
   )
-  println("  validate <文件> 结构校验，按 error/warning/info 分级")
+  println("  check <文件>   结构校验，按 error/warning/info 分级")
+  println("    （validate 为同义命令）")
   println("    --json       输出 JSON 报告")
+  println(
+    "  dump <文件> <图层序号> <输出.png>  导出图层像素为 PNG",
+  )
+  println(
+    "  build <描述文件> <输出.psd>       从描述文件生成 PSD/PSB",
+  )
+  println(
+    "  roundtrip <文件>  parse→write→parse 结构与像素一致性",
+  )
+  println("  rewrite <输入> <输出>  解析后按规范重新序列化")
+  println("  bench <文件> [迭代次数]  进程内解析与重写耗时")
   println("  diff <左> <右> 两份文件的结构差分（Markdown）")
   println("  help           显示本说明")
   println("")
+  println("所有命令都支持 --json 机器可读输出。")
+  println("")
   println("示例：")
   println("  moon run src/cli --target js -- info sample.psd")
-  println("  moon run src/cli --target js -- layers sample.psd")
   println("  moon run src/cli --target js -- layers sample.psd --tags")
-  println("  moon run src/cli --target js -- channels sample.psd")
+  println("  moon run src/cli --target js -- check sample.psd --json")
+  println("  moon run src/cli --target js -- dump sample.psd 0 out.png")
+  println("  moon run src/cli --target js -- build spec.txt out.psd")
+  println("  moon run src/cli --target js -- roundtrip sample.psd")
 }

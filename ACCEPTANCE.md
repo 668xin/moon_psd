@@ -9,13 +9,13 @@
 
 | # | 标准 | 验证命令 | 当前结果 |
 |---|---|---|---|
-| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ⚠️ 13,406 行（非空，源码 9,475 + 测试 3,931），超出赛事 10,000 行上限约 3,406 行，压缩计划见第七节 |
+| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ✅ 全部为 MoonBit；非空行数见第七节（超出 10,000 行上限，优先保证功能完整） |
 | 2 | 仓库公开、提交记录清晰 | `git log --oneline` | ✅ Gitee + GitHub 双远程同步，语义化提交 |
 | 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 19 个包（18 个子包 + 根门面包）单向依赖，零警告 |
 | 4 | README 目标/安装/用法/示例可复现 | 按 `README.mbt.md` 逐条执行 | ✅ 含真实输出示例与色彩/文本/矢量 API 用法 |
 | 5 | CI 覆盖检查、构建、测试 | `.github/workflows/ci.yml` | ✅ Ubuntu / Windows / macOS 三平台全绿 |
-| 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` / `channels <file>` | ✅ `info` / `layers` 对 12 个真实样本可用；`channels` 已接入同一解析链路，蒙版通道按蒙版矩形解码 |
-| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 216/216 通过（S7 末） |
+| 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` / `channels <file>` / `dump` / `build` / `roundtrip`；`examples/` 四个示例 | ✅ 127 个真实样本可用；四个示例见第十一节 |
+| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 256/256 通过（S8 末） |
 | 8 | 发布到 mooncakes.io | `moon publish` | ⬜ 待 S2 后发布首个可用版本 |
 | 9 | OSI 认可许可证 | `cat LICENSE` | ✅ MIT |
 
@@ -205,10 +205,41 @@ S8 前需要先执行压缩：合并重复的 `Result` 解包样板、把描述�
 
 ### S7 的验证边界
 
-校验规则只覆盖结构层，不做像素语义判断；差分工具比较**两份文件**，
-尚未接入 psd-tools 1.27.0 做字段级对照——参考对照需要先把 127 个样本恢复到
-`tests/fixtures/`，属于语料工作，与 S8 的 CLI 收尾一起处理。
+校验规则只覆盖结构层，不做像素语义判断；差分工具比较**两份文件**。
+与 psd-tools 1.27.0 的字段级对照已在 S8 补齐（见第十一节）。
 
-## 十、后续阶段
+## 十一、S8 完成判据（功能收尾）
 
-S8 起按开发计划书推进；每阶段结束时在此表追加一节。
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 编译零警告 | `moon check --target js --deny-warn` | ✅ 22 个 src 包 + 4 个示例包 |
+| 测试全绿 | `moon test --target js` | ✅ 256/256 |
+| 格式一致 | `moon fmt --check` | ✅ |
+| CLI 全覆盖 | `info` / `layers` / `channels` / `check` / `diff` / `dump` / `build` / `roundtrip` / `rewrite` / `bench` | ✅ 全部支持 `--json` |
+| 图层导出 PNG | `moon run src/cli --target js -- dump <file> <序号> out.png` | ✅ 200×150 RGBA PNG，IHDR / IDAT / IEND 与 CRC 正确 |
+| 描述文件生成 | `moon run src/cli --target js -- build examples/specs/demo.txt out.psd` | ✅ 像素层、组、文字层、调整层均可生成 |
+| 生成文件可被参考实现打开 | psd-tools 1.27.0 `PSDImage.open` + `descendants` + `composite` | ✅ 7 层种类 / 名称 / 可见性 / 混合模式 / 边界一致，无警告 |
+| 像素级往返 | `moon run src/cli --target js -- roundtrip <file>` | ✅ 结构、资源、逐通道像素一致 |
+| 文字图层创建 | `writer/text_layer_spec`、`build/text_layer` | ✅ `TySh` 描述符 + EngineData 可被本项目与 psd-tools 解析 |
+| 调整图层创建 | `writer/adjustment_layers`、`build/solid_adjustment` | ✅ `SoCo` 描述符与 8 字节 `brit` |
+| 示例 | `examples/read_tree` / `export_layer` / `build_document` / `validate_file` | ✅ 四个示例均可运行 |
+| 真实语料回归 | `python scripts/fetch_fixtures.py && python scripts/corpus.py` | ✅ 127/127 解析、校验、往返全部通过；字段对照 0 差异；重写结果全部可被 psd-tools 打开 |
+| 性能基准 | `python scripts/benchmark.py` | ✅ 见 [docs/性能基准.md](docs/性能基准.md) |
+| 规模 | `Get-ChildItem src -Recurse -Filter *.mbt` 非空行 | 16,768 行（源码 12,260 + 测试 4,508），功能优先 |
+
+### S8 的验证边界
+
+- 真实语料**不入库**（约 26 MB 二进制，版权归各样本作者），由下载脚本获取；
+  报告见 [docs/真实样本报告.md](docs/真实样本报告.md)。
+- 描述文件只生成 8 位 RGB / 灰度；16 / 32 位写盘需要调用
+  `LayerSpec::set_channel` 传入已编码通道，不在文本描述里表达。
+- 文字层与调整层只做**创建与解析**，不参与合成渲染；图层效果只解析不渲染。
+- 与 GIMP / Krita 的人工打开验证未自动化：CI 用 psd-tools 作为结构参照，
+  合成像素与参考实现仍有已知差异（见 README「合成 API」）。
+- 混合模式以 W3C 公式手算用例覆盖，未做 GIMP 图像级逐像素对照。
+
+## 十二、后续阶段
+
+S0–S8 已按开发计划书完成。后续如继续，优先补 GIMP / Krita 兼容性回归与
+混合模式的图像级对照。
+

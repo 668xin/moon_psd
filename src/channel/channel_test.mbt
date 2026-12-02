@@ -119,10 +119,11 @@ test "missing_compression_header" {
 }
 
 ///|
-/// 负尺寸是被拒绝的输入，不是空通道。
-test "negative_size_is_rejected" {
-  let message = expect_error(b"\x00\x00", -1, 1, @spec.Depth::Bit8, false)
-  inspect(message, content="malformed structure: channel: negative size -1×1")
+/// 负尺寸在真实文件里是空图层的占位矩形（如 0×-1），按空通道处理。
+test "negative_size_is_empty" {
+  let decoded = expect_ok(b"\x00\x00", -1, 1, @spec.Depth::Bit8, false)
+  inspect(decoded.bytes().length(), content="0")
+  inspect(decoded.width(), content="-1")
 }
 
 ///|

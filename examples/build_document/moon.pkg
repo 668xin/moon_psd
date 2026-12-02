@@ -1,0 +1,6 @@
+import {
+  "moonbitlang/core/env",
+  "aoliaoxiaoxin/moon_psd/src/build",
+}
+
+pkgtype(kind: "executable")

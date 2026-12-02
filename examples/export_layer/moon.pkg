@@ -1,0 +1,9 @@
+import {
+  "moonbitlang/core/env",
+  "aoliaoxiaoxin/moon_psd/src/header",
+  "aoliaoxiaoxin/moon_psd/src/layer",
+  "aoliaoxiaoxin/moon_psd/src/composite",
+  "aoliaoxiaoxin/moon_psd/src/png",
+}
+
+pkgtype(kind: "executable")

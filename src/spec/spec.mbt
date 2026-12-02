@@ -568,8 +568,16 @@ fn is_psb_long_tag(key : String) -> Bool {
     | "Alph"
     | "FMsk"
     | "lnk2"
+    | "lnk3"
+    | "lnkE"
     | "FEid"
     | "FXid"
+    | "FELS"
+    | "pths"
+    | "extd"
+    | "extn"
+    | "cinf"
+    | "artd"
     | "PxSD" => true
     _ => false
   }

@@ -17,8 +17,8 @@ pub struct LayerSpec {
   rect : @layer.LayerRect
   mut blend_key : String
   mut opacity : Int32
-  clipping : Int32
-  flags : Int32
+  mut clipping : Int32
+  mut flags : Int32
   /// 通道 ID 与**已编码**数据（含 2 字节压缩方式）。
   channels : Array[(Int32, Bytes)]
   /// 附加信息块（`lsct`、`luni`、`TySh` 等），数据原样。
@@ -33,6 +33,8 @@ pub struct LayerStack {
   layers : Array[LayerSpec]
   tags : Array[(String, Bytes)]
   global_mask : Bytes
+  /// 尚未闭合的图层组：名字与展开状态，按嵌套顺序保存。
+  group_stack : Array[(String, Bool)]
 }
 
 ///|
@@ -79,6 +81,22 @@ pub fn LayerSpec::set_blend(self : LayerSpec, key : String) -> Unit {
 /// 设置不透明度 0–255。
 pub fn LayerSpec::set_opacity(self : LayerSpec, value : Int32) -> Unit {
   self.opacity = value
+}
+
+///|
+/// 设置可见性。标志位 bit 1 置位表示隐藏。
+pub fn LayerSpec::set_visible(self : LayerSpec, visible : Bool) -> Unit {
+  if visible {
+    self.flags = self.flags & 0xFD
+  } else {
+    self.flags = self.flags | 0x02
+  }
+}
+
+///|
+/// 设置剪贴蒙版标记（0 = 不剪贴，1 = 剪贴到下方图层）。
+pub fn LayerSpec::set_clipping(self : LayerSpec, clipping : Bool) -> Unit {
+  self.clipping = if clipping { 1 } else { 0 }
 }
 
 ///|
@@ -141,9 +159,125 @@ pub fn LayerSpec::set_group(self : LayerSpec, kind : Int32) -> Unit {
 }
 
 ///|
+/// 新建文字图层：矩形即文本包围盒，内容与样式写进 `TySh` 附加块。
+///
+/// 文字图层没有像素通道，标志位 bit 4（像素数据与内容无关）置位，
+/// 与 Photoshop 写出的一致。
+pub fn LayerSpec::new_text(
+  name : String,
+  text : String,
+  font : String,
+  size : Double,
+  left : Int32,
+  top : Int32,
+  right : Int32,
+  bottom : Int32,
+  red : Double,
+  green : Double,
+  blue : Double,
+) -> LayerSpec {
+  let layer = LayerSpec::new(name, top, left, bottom, right)
+  layer.flags = 0x10
+  layer.add_tag(
+    "TySh",
+    @text.build_type_tool(
+      text, font, size, left, top, right, bottom, red, green, blue,
+    ),
+  )
+  layer
+}
+
+///|
+/// 调整图层的类型。
+pub(all) enum AdjustmentKind {
+  /// 纯色填充（`SoCo`），分量取值 0–1。
+  SolidColor(Double, Double, Double)
+  /// 亮度/对比度（`brit`），取值范围 -100–100。
+  BrightnessContrast(Int32, Int32)
+}
+
+///|
+/// 新建调整图层。没有像素通道，只带一个描述符或参数块。
+pub fn LayerSpec::new_adjustment(
+  name : String,
+  left : Int32,
+  top : Int32,
+  right : Int32,
+  bottom : Int32,
+  kind : AdjustmentKind,
+) -> LayerSpec {
+  let layer = LayerSpec::new(name, top, left, bottom, right)
+  layer.flags = 0x10
+  match kind {
+    SolidColor(r, g, b) =>
+      layer.add_tag("SoCo", solid_color_descriptor(r, g, b))
+    BrightnessContrast(brightness, contrast) => {
+      // 亮度 / 对比度：brightness(i16) + contrast(i16) + mean(u16)
+      // + lab_only(u8) + 填充 1 字节，共 8 字节。
+      let w = @io.Writer::new()
+      w.write_u16_be(brightness & 0xFFFF)
+      w.write_u16_be(contrast & 0xFFFF)
+      w.write_u16_be(0)
+      w.write_u8(0)
+      w.write_u8(0)
+      layer.add_tag("brit", w.to_bytes())
+    }
+  }
+  layer
+}
+
+///|
+/// 纯色填充调整层的 `SoCo` 数据：描述符里嵌一个 `RGBC` 颜色描述符。
+fn solid_color_descriptor(red : Double, green : Double, blue : Double) -> Bytes {
+  let color = @descriptor.Descriptor::new("RGBC")
+  color.put_number("Rd  ", red)
+  color.put_number("Grn ", green)
+  color.put_number("Blu ", blue)
+  let root = @descriptor.Descriptor::new("SoCo")
+  root.put_descriptor("Clr ", color)
+  @descriptor.DescriptorBlock::to_bytes(16, root)
+}
+
+///|
 /// 新建空图层栈。
 pub fn LayerStack::new() -> LayerStack {
-  { layers: [], tags: [], global_mask: b"", }
+  { layers: [], tags: [], global_mask: b"", group_stack: [], }
+}
+
+///|
+/// 开始一个图层组：写入底部的组边界标记。
+///
+/// 分组在文件里由两条记录夹住子层，先在底部写类型 3 的边界，
+/// 再在 `end_group` 写类型 1 / 2 的组头。
+pub fn LayerStack::begin_group(
+  self : LayerStack,
+  name : String,
+  open : Bool,
+) -> Unit {
+  self.group_stack.push((name, open))
+  let marker = LayerSpec::new("", 0, 0, 0, 0)
+  marker.set_group(@spec.section_divider_bounding)
+  self.add(marker)
+}
+
+///|
+/// 结束最近的图层组：写入顶部的组头记录（携带组名与展开状态）。
+pub fn LayerStack::end_group(self : LayerStack) -> Unit {
+  match self.group_stack.pop() {
+    None => ()
+    Some(state) => {
+      let header = LayerSpec::new(state.0, 0, 0, 0, 0)
+      header.set_group(
+        if state.1 {
+          @spec.section_divider_open_folder
+        } else {
+          @spec.section_divider_closed_folder
+        },
+      )
+      header.set_blend("pass")
+      self.add(header)
+    }
+  }
 }
 
 ///|

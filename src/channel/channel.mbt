@@ -60,10 +60,25 @@ pub fn ChannelData::decode(
   depth : @spec.Depth,
   is_psb : Bool,
 ) -> Result[ChannelData, @error.PsdError] {
-  if width < 0 || height < 0 {
-    return Err(
-      @error.PsdError::Malformed("channel: negative size \{width}×\{height}"),
-    )
+  if width <= 0 || height <= 0 {
+    // 真实文件里空图层常用 (0, 0, -1, 0) 之类的占位矩形，通道只写 2 字节
+    // 压缩方式。这里按空数据处理，不当成损坏。
+    if data.length() < 2 {
+      return Err(@error.PsdError::UnexpectedEof(0, 2, data.length()))
+    }
+    let code = ((data[0].to_int() & 0xFF) << 8) | (data[1].to_int() & 0xFF)
+    if code > 3 {
+      return Err(
+        @error.PsdError::InvalidValue("channel compression", code.to_int64()),
+      )
+    }
+    return Ok({
+      compression: @spec.Compression::from_int(code),
+      depth,
+      width,
+      height,
+      bytes: b"",
+    })
   }
   let row = row_bytes(width, depth)
   let total = row.to_int64() * height.to_int64()

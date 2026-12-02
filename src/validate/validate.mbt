@@ -446,6 +446,16 @@ fn check_resources(
     }
     seen.push(item.id)
   }
+  if layout.image_resources.length > 0 && !seen.contains(1005) {
+    add(
+      report,
+      Info,
+      "resources/resolution",
+      "image_resources",
+      layout.image_resources.offset,
+      "缺少分辨率资源块（1005）",
+    )
+  }
 }
 
 ///|
@@ -513,9 +523,33 @@ fn check_layers(
     let field = "layers[\{i}]"
     let rect = record.rect()
     if rect.width() < 0 || rect.height() < 0 {
-      add(report, Error, "layer/rect", field, 0L, "图层矩形宽高为负")
+      // 空图层会用负尺寸占位（如 0×-1），通道里只有 2 字节压缩方式。
+      let mut has_pixels = false
+      for channel in record.channels() {
+        if channel.data_length() > 2 {
+          has_pixels = true
+        }
+      }
+      if has_pixels {
+        add(report, Error, "layer/rect", field, 0L, "图层矩形宽高为负")
+      } else {
+        add(
+          report,
+          Info,
+          "layer/rect",
+          field,
+          0L,
+          "空图层使用负尺寸占位",
+        )
+      }
     } else if rect.width() == 0 || rect.height() == 0 {
-      if record.channels().length() > 0 {
+      let mut has_pixels = false
+      for channel in record.channels() {
+        if channel.data_length() > 2 {
+          has_pixels = true
+        }
+      }
+      if has_pixels {
         add(
           report,
           Warning,
@@ -595,8 +629,9 @@ fn check_layers(
       )
     }
     match record.section_divider() {
-      Some(1) | Some(2) => depth += 1
-      Some(3) =>
+      // 文件自下而上：类型 3 是组边界（开始），1 / 2 是组头（结束）。
+      Some(3) => depth += 1
+      Some(1) | Some(2) =>
         if depth == 0 {
           add(
             report,
@@ -604,7 +639,7 @@ fn check_layers(
             "layer/section_divider",
             field,
             0L,
-            "组结束标记没有对应的开始标记",
+            "组头没有对应的边界标记",
           )
         } else {
           depth -= 1

@@ -154,3 +154,137 @@ test "writer/group_markers" {
   assert_eq(records[1].name(), "Inner")
   assert_eq(records[2].section_divider(), Some(3))
 }
+
+///|
+test "writer/begin_end_group" {
+  let stack = @writer.LayerStack::new()
+  stack.begin_group("G", true)
+  let inner = @writer.LayerSpec::new("Inner", 0, 0, 1, 1)
+  let _ = inner.set_rgba8(b"\x00\xff\x00\xff")
+  stack.add(inner)
+  stack.end_group()
+  let lam = @layer.LayerAndMask::parse(stack.to_bytes(false), false, 0L).unwrap()
+  assert_eq(lam.layer_count(), 3)
+  let tree = @layer.LayerTree::build(lam.layer_info().layers())
+  assert_false(tree.is_degraded())
+  assert_eq(tree.root_count(), 1)
+  assert_eq(tree.leaf_count(), 1)
+  assert_eq(tree.roots()[0].name(), "G")
+  assert_eq(tree.roots()[0].child_count(), 1)
+}
+
+///|
+test "writer/nested_groups" {
+  let stack = @writer.LayerStack::new()
+  stack.begin_group("Outer", true)
+  stack.begin_group("Inner", false)
+  let leaf = @writer.LayerSpec::new("Leaf", 0, 0, 1, 1)
+  let _ = leaf.set_rgba8(b"\xff\xff\x00\xff")
+  stack.add(leaf)
+  stack.end_group()
+  stack.end_group()
+  let lam = @layer.LayerAndMask::parse(stack.to_bytes(false), false, 0L).unwrap()
+  assert_eq(lam.layer_count(), 5)
+  let tree = @layer.LayerTree::build(lam.layer_info().layers())
+  assert_false(tree.is_degraded())
+  assert_eq(tree.root_count(), 1)
+  assert_eq(tree.leaf_count(), 1)
+  assert_eq(tree.roots()[0].child_count(), 1)
+}
+
+///|
+test "writer/text_layer_spec" {
+  let layer = @writer.LayerSpec::new_text(
+    "Title", "Hello", "Arial", 20.0, 1, 2, 30, 12, 1.0, 0.5, 0.0,
+  )
+  assert_true((layer.flags & 0x10) != 0)
+  let stack = @writer.LayerStack::new()
+  stack.add(layer)
+  let lam = @layer.LayerAndMask::parse(stack.to_bytes(false), false, 0L).unwrap()
+  let record = lam.layer_info().layers()[0]
+  let tool = @text.TypeTool::from_record(record).unwrap().unwrap()
+  assert_eq(tool.text(), Some("Hello"))
+  assert_eq(tool.bounds(), (1, 2, 30, 12))
+  let sizes = tool.style_values("FontSize")
+  assert_eq(sizes.length(), 1)
+  assert_eq(sizes[0], 20.0)
+}
+
+///|
+test "writer/adjustment_layers" {
+  let solid = @writer.LayerSpec::new_adjustment(
+    "Fill",
+    0,
+    0,
+    4,
+    4,
+    @writer.AdjustmentKind::SolidColor(1.0, 0.0, 0.0),
+  )
+  let stack = @writer.LayerStack::new()
+  stack.add(solid)
+  let lam = @layer.LayerAndMask::parse(stack.to_bytes(false), false, 0L).unwrap()
+  let record = lam.layer_info().layers()[0]
+  let tag = record.find_tag("SoCo").unwrap()
+  let block = @descriptor.DescriptorBlock::parse(tag.data()).unwrap()
+  assert_eq(block.descriptor().class_id(), "SoCo")
+}
+
+///|
+test "writer/adjustment_brightness" {
+  let layer = @writer.LayerSpec::new_adjustment(
+    "Bright",
+    0,
+    0,
+    2,
+    2,
+    @writer.AdjustmentKind::BrightnessContrast(20, -5),
+  )
+  let stack = @writer.LayerStack::new()
+  stack.add(layer)
+  let lam = @layer.LayerAndMask::parse(stack.to_bytes(false), false, 0L).unwrap()
+  let record = lam.layer_info().layers()[0]
+  let tag = record.find_tag("brit").unwrap()
+  assert_eq(tag.data(), b"\x00\x14\xFF\xFB\x00\x00\x00\x00")
+}
+
+///|
+test "writer/psb_long_tag_widths" {
+  for
+    key in [
+      "lnk2", "lnk3", "lnkE", "pths", "artd", "cinf", "extd", "extn", "FELS",
+    ] {
+    assert_eq(@spec.tagged_block_length_width(key, true), 8)
+    assert_eq(@spec.tagged_block_length_width(key, false), 4)
+  }
+  assert_eq(@spec.tagged_block_length_width("luni", true), 4)
+}
+
+///|
+test "writer/psb_long_tag_roundtrip" {
+  let w = @io.Writer::new()
+  w.write_bytes(b"8B64")
+  w.write_bytes(b"lnkE")
+  w.write_u64_be(3L)
+  w.write_bytes(b"\x01\x02\x03")
+  w.write_u8(0)
+  let blocks = @layer.TaggedBlocks::parse(w.to_bytes(), true, 0L).unwrap()
+  assert_eq(blocks.items().length(), 1)
+  assert_eq(blocks.items()[0].key(), "lnkE")
+  assert_eq(blocks.items()[0].data(), b"\x01\x02\x03")
+}
+
+///|
+test "writer/visibility_and_clipping" {
+  let layer = @writer.LayerSpec::new("A", 0, 0, 1, 1)
+  let _ = layer.set_rgba8(b"\x00\x00\x00\xff")
+  layer.set_visible(false)
+  layer.set_clipping(true)
+  assert_true((layer.flags & 0x02) != 0)
+  assert_eq(layer.clipping, 1)
+  let stack = @writer.LayerStack::new()
+  stack.add(layer)
+  let lam = @layer.LayerAndMask::parse(stack.to_bytes(false), false, 0L).unwrap()
+  let record = lam.layer_info().layers()[0]
+  assert_false(record.is_visible())
+  assert_true(record.is_clipping())
+}
