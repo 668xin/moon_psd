@@ -83,6 +83,63 @@ pub fn Reader::read_u8_int(self : Reader) -> Int32? {
 }
 
 ///|
+/// 读 Pascal 字符串：1 字节长度 + 内容，整体（含长度字节）补齐到偶数。
+///
+/// 两个容易踩的点：
+/// - 对齐算的是 **1 + 长度**，不是长度本身。空名占 2 字节（`00 00`）。
+/// - 内容是单字节编码，按 Latin-1 解释；按 UTF-8 解码会把高位字节当非法序列。
+pub fn Reader::read_pascal_string(self : Reader) -> String? {
+  let len = match self.read_u8_int() {
+    None => return None
+    Some(v) => v
+  }
+  let body = match self.read_bytes(len) {
+    None => return None
+    Some(b) => b
+  }
+  if (1 + len) % 2 == 1 {
+    if !self.skip(1) {
+      return None
+    }
+  }
+  Some(latin1_to_string(body))
+}
+
+///|
+/// 读 Unicode 字符串：4 字节码元计数 + 每个码元 2 字节大端。
+///
+/// 计数单位是 **UTF-16 码元**，不是字节：`n` 个码元读 `n * 2` 字节。
+/// 非 BMP 字符（如 emoji）占 2 个码元，所以不能拿它和字符数划等号。
+///
+/// 解码用 `decode_lossy`：真实文件里偶有孤立的代理项，
+/// 这时替换成 U+FFFD 继续往下走，比整份文件解析失败更有价值。
+pub fn Reader::read_unicode_string(self : Reader) -> String? {
+  let units = match self.read_u32_be_i32() {
+    None => return None
+    Some(v) => v
+  }
+  if units < 0 {
+    return None
+  }
+  let raw = match self.read_bytes(units * 2) {
+    None => return None
+    Some(b) => b
+  }
+  Some(@utf16.decode_lossy(raw[:], ignore_bom=true, endianness=@utf16.Big))
+}
+
+///|
+/// 读 16.16 定点数（高 16 位整数部分，低 16 位小数部分）。
+///
+/// 分辨率字段就是这个格式：`0x00480000` 表示 72.0 dpi。
+pub fn Reader::read_fixed_16_16(self : Reader) -> Double? {
+  match self.read_u32_be() {
+    None => None
+    Some(v) => Some(v.to_double() / 65536.0)
+  }
+}
+
+///|
 /// 读 2 字节大端无符号整数。
 pub fn Reader::read_u16_be(self : Reader) -> Int32? {
   if !self.has(2) {
