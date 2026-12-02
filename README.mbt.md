@@ -4,14 +4,15 @@ PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang
 
 仓库：[GitHub](https://github.com/668xin/moon_psd) · [Gitee](https://gitee.com/aoliaoxiaoxin/moon_psd)
 
-> 状态：**S0–S5 已完成**。文件头、四分区、色彩模式数据、图像资源块、
+> 状态：**S0–S6 已完成**。文件头、四分区、色彩模式数据、图像资源块、
 > 图层记录与图层树、蒙版结构与附加信息块已可解析，Raw / RLE / ZIP / ZIP+预测
 > 四种通道压缩与 1/8/16/32 位深已可解码；图层蒙版（含 `-3` 真实蒙版）、27 种混合模式
 > 与合成管线（剪贴、组隔离、可见性、画布裁剪）已接入库层；
 > RGB / CMYK / Lab / Gray 互转、Adobe 描述符、EngineData 与文字图层（`TySh`）、
 > 矢量蒙版路径（`vmsk`）也已可解析；
+> **写盘器**可按解析结果往返写回，也能从零创建像素图层与图层组并生成完整 PSD/PSB；
 > `info` / `layers` / `channels` 命令能对真实 PSD/PSB 文件打印容器信息、图层层级与
-> 通道样本统计。207 个测试，`check --deny-warn` 零警告。后续按 S6–S8 推进（写盘 → 校验 → CLI）。
+> 通道样本统计。211 个测试，`check --deny-warn` 零警告。后续按 S7–S8 推进（校验 → CLI）。
 
 ## 这是什么
 
@@ -191,6 +192,30 @@ match result {
 默认画布像素上限 4,194,304（2048 × 2048），超过时返回 `Err` 而不是耗尽内存。
 当前简化：调整层 / 文字层按「像素数据无关」跳过，不做效果渲染；图层组蒙版只给警告；
 `Mtrn` / `Mt16` / `Mt32` 是合并结果，不参与逐层合成。
+
+## 写盘 API
+
+`src/writer` 有两层：图层栈负责「造」，`Document` 负责「拼分区」。
+
+```moonbit
+let layer = @writer.LayerSpec::new("背景", 0, 0, 2, 2)
+layer.set_opacity(200)
+let _ = layer.set_rgba8(rgba)            // 2×2×4 字节，拆成 R/G/B/A 四个 Raw 通道
+let stack = @writer.LayerStack::new()
+stack.add(layer)
+let layer_and_mask = stack.to_bytes(false)   // PSB 传 true
+let image = @writer.raw_image_data(@writer.split_rgba8(rgba, 2, 2))
+let doc = @writer.Document::new(
+  @header.FileHeader::new(1, 4, 2, 2, @spec.Depth::Bit8, @spec.ColorMode::Rgb),
+  b"", [], Some(layer_and_mask), image,
+)
+let bytes = doc.to_bytes()
+```
+
+往返写回时，把解析出的分区内容交给 `Document::new`；图层与资源由
+`write_layer_and_mask` / `resources_bytes` 重新序列化，所有长度字段现算。
+图层组用 `LayerSpec::set_group(1)` / `(3)` 写起止标记；
+文字层、调整层通过 `add_tag("TySh", ...)` / `add_tag("SoCo", ...)` 透传附加块。
 
 ## 色彩、文本与矢量 API
 
