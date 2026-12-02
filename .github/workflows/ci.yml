@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+env:
+  # 说明：本项目不使用 MOON_CORE_OVERRIDE。
+  # 1.0 RC 会从工具链自带的 lib/core 自动发现标准库；
+  # 设置该变量反而会让编译器读到不匹配的核心库并报错。
+  MOON_TARGET: js
+
+jobs:
+  build:
+    name: check / build / test / fmt
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MoonBit
+        uses: moonbitlang/setup-moonbit@v1
+
+      - name: Show toolchain version
+        run: |
+          moon version
+          moonc -v
+
+      - name: Check (deny warnings)
+        run: moon check --target js --deny-warn
+
+      - name: Build
+        run: moon build --target js
+
+      - name: Test
+        run: moon test --target js
+
+      - name: Format check
+        run: moon fmt --check

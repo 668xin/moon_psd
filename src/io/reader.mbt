@@ -1,0 +1,220 @@
+///|
+/// 字节读写游标。
+///
+/// PSD 的所有多字节整数都是**大端**，且大量字段带对齐填充
+/// （Pascal 字符串按 4 字节对齐、资源块数据按 2 字节对齐）。
+/// 这一层把这些易错细节收拢到一处，上层解析代码不再直接碰下标运算。
+///
+/// 设计约束：
+/// - 所有读操作都做边界检查，越界返回 `None`，绝不 panic；
+/// - 游标位置可读，便于把「读错了哪里」定位到具体偏移；
+/// - 只处理 `Bytes`，不做文件 IO（文件读写由 CLI 层的 JS 外部函数负责）。
+
+///|
+/// 一个大端字节读取游标。
+///
+/// ```mbt nocheck
+/// let cur = Reader::new(b"\x00\x01\x00\x02")
+/// inspect(cur.read_u32_be(), content="Some(65538)")
+/// ```
+pub struct Reader {
+  data : Bytes
+  mut pos : Int32
+}
+
+///|
+/// 在给定字节串上创建游标，位置从 0 开始。
+pub fn Reader::new(data : Bytes) -> Reader {
+  { data, pos: 0, }
+}
+
+///|
+/// 当前读取位置。
+pub fn Reader::position(self : Reader) -> Int32 {
+  self.pos
+}
+
+///|
+/// 底层字节串的总长度。
+pub fn Reader::length(self : Reader) -> Int32 {
+  self.data.length()
+}
+
+///|
+/// 剩余未读字节数。
+pub fn Reader::remaining(self : Reader) -> Int32 {
+  self.length() - self.pos
+}
+
+///|
+/// 是否已读到末尾。
+pub fn Reader::is_eof(self : Reader) -> Bool {
+  self.remaining() <= 0
+}
+
+///|
+/// 从当前位置起是否还有 `n` 个字节可读。
+fn Reader::has(self : Reader, n : Int32) -> Bool {
+  n >= 0 && self.pos + n <= self.length()
+}
+
+///|
+/// 读 1 字节无符号整数。越界返回 `None`。
+pub fn Reader::read_u8(self : Reader) -> UInt32? {
+  if !self.has(1) {
+    return None
+  }
+  let v = self.data[self.pos].to_int() & 0xFF
+  self.pos = self.pos + 1
+  Some(v.reinterpret_as_uint())
+}
+
+///|
+/// 读 1 字节并按无符号整数值返回。越界返回 `None`。
+///
+/// 与 `read_u8` 的区别：返回 `Int32`，适合直接参与算术。
+pub fn Reader::read_u8_int(self : Reader) -> Int32? {
+  if !self.has(1) {
+    return None
+  }
+  let v = self.data[self.pos].to_int() & 0xFF
+  self.pos = self.pos + 1
+  Some(v)
+}
+
+///|
+/// 读 2 字节大端无符号整数。
+pub fn Reader::read_u16_be(self : Reader) -> Int32? {
+  if !self.has(2) {
+    return None
+  }
+  let base = self.pos
+  let hi = (self.data[base].to_int() & 0xFF) << 8
+  let lo = self.data[base + 1].to_int() & 0xFF
+  self.pos = self.pos + 2
+  Some(hi | lo)
+}
+
+///|
+/// 读 2 字节大端**有符号**整数。
+///
+/// PSD 的图层计数就是这个格式：负数表示首个 Alpha 通道携带透明信息。
+pub fn Reader::read_i16_be(self : Reader) -> Int32? {
+  match self.read_u16_be() {
+    None => None
+    Some(v) => Some(if v >= 0x8000 { v - 0x10000 } else { v })
+  }
+}
+
+///|
+/// 读 4 字节大端无符号整数，按 `Int64` 保真返回。
+pub fn Reader::read_u32_be(self : Reader) -> Int64? {
+  if !self.has(4) {
+    return None
+  }
+  let base = self.pos
+  let b0 = (self.data[base].to_int() & 0xFF).to_int64() << 24
+  let b1 = (self.data[base + 1].to_int() & 0xFF).to_int64() << 16
+  let b2 = (self.data[base + 2].to_int() & 0xFF).to_int64() << 8
+  let b3 = (self.data[base + 3].to_int() & 0xFF).to_int64()
+  self.pos = self.pos + 4
+  Some(b0 | b1 | b2 | b3)
+}
+
+///|
+/// 读 4 字节大端无符号整数，超出 `Int32` 正数范围时返回 `None`。
+///
+/// 用于画布尺寸、偏移量等确定不会超过 2 GiB 的字段。
+pub fn Reader::read_u32_be_i32(self : Reader) -> Int32? {
+  match self.read_u32_be() {
+    None => None
+    Some(v) => if v > 0x7FFFFFFFL { None } else { Some(v.to_int()) }
+  }
+}
+
+///|
+/// 读 8 字节大端无符号整数。
+///
+/// PSB 的长度字段是 8 字节；若按 4 字节读会得到 0。
+pub fn Reader::read_u64_be(self : Reader) -> Int64? {
+  if !self.has(8) {
+    return None
+  }
+  let hi = self.read_u32_be()
+  let lo = self.read_u32_be()
+  match (hi, lo) {
+    (Some(h), Some(l)) => Some((h << 32) | l)
+    _ => None
+  }
+}
+
+///|
+/// 读 `n` 字节原始数据（复制一份独立的 `Bytes`）。越界返回 `None`。
+pub fn Reader::read_bytes(self : Reader, n : Int32) -> Bytes? {
+  if !self.has(n) {
+    return None
+  }
+  let start = self.pos
+  let out = self.data[start:start + n].to_owned()
+  self.pos = self.pos + n
+  Some(out)
+}
+
+///|
+/// 跳过 `n` 字节。越界返回 `false`。
+pub fn Reader::skip(self : Reader, n : Int32) -> Bool {
+  if !self.has(n) {
+    return false
+  }
+  self.pos = self.pos + n
+  true
+}
+
+///|
+/// 前进到下一个 `align` 的整数倍（相对于文件起点）。
+///
+/// PSD 的 Pascal 字符串按 4 字节对齐，资源块数据按 2 字节对齐。
+pub fn Reader::align_to(self : Reader, align : Int32) -> Bool {
+  if align <= 0 {
+    return false
+  }
+  let rem = self.pos % align
+  if rem == 0 {
+    return true
+  }
+  self.skip(align - rem)
+}
+
+///|
+/// 读 2 字节大端长度前缀 + 内容，不含对齐处理。
+pub fn Reader::read_sized_block(self : Reader) -> Bytes? {
+  match self.read_u16_be() {
+    None => None
+    Some(len) => self.read_bytes(len)
+  }
+}
+
+///|
+/// 读 4 字节大端长度前缀 + 内容。
+pub fn Reader::read_sized_block32(self : Reader) -> Bytes? {
+  match self.read_u32_be_i32() {
+    None => None
+    Some(len) => self.read_bytes(len)
+  }
+}
+
+///|
+/// 把游标移动到指定绝对位置。越界返回 `false`。
+pub fn Reader::seek(self : Reader, pos : Int32) -> Bool {
+  if pos < 0 || pos > self.length() {
+    return false
+  }
+  self.pos = pos
+  true
+}
+
+///|
+/// 从当前位置到末尾的剩余数据（复制）。
+pub fn Reader::rest(self : Reader) -> Bytes {
+  self.data[self.pos:].to_owned()
+}

@@ -1,0 +1,33 @@
+# MoonBit 构建产物
+_build/
+.mooncakes/
+.repos/
+target/
+
+# `moon info` 自动生成的接口文件（标注 DON'T EDIT，由构建再生）
+*.generated.mbti
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 操作系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python 工具（tools/ 目录下的差分脚本）
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 语料与临时产物
+corpus/
+*.diff.json
+
+# 日志
+*.log
