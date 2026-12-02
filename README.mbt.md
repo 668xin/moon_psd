@@ -2,8 +2,9 @@
 
 PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang.com/) 实现。
 
-> 状态：设计与骨架阶段。当前仓库包含项目申报书、开发计划书与工程配置；
-> 库代码按开发计划书的 S0–S8 阶段逐步落地。
+> 状态：**S0 + S1 已完成**。文件头、四分区、色彩模式数据与图像资源块已可解析，
+> `info` 命令能对真实 PSD/PSB 文件打印完整容器信息。91 个测试，
+> `check --deny-warn` 零警告。后续按 S2–S8 推进（图层 → 通道 → 合成 → 写盘）。
 
 ## 这是什么
 
@@ -26,7 +27,7 @@ Moon PSD 的目标是让 MoonBit 程序能够原生地打开、解析、合成�
 | 文本与矢量 | EngineData 解析、贝塞尔路径 |
 | 写盘 | 从图层树生成合规文件、`parse → write → parse` 往返校验 |
 | 校验 | 结构校验器、分级诊断、机器可读输出 |
-| CLI | `info` / `layers` / `dump` / `build` / `check` |
+| CLI | `info`（已实现，打印文件头/分区/资源块）/ `layers` / `dump` / `build` / `check` |
 
 明确不做：图层效果渲染、3D 图层、视频图层、Photoshop 专有色彩管理引擎。
 
@@ -66,6 +67,38 @@ moon check --target js
 moon build --target js
 moon test  --target js
 moon fmt   --check
+```
+
+## 快速开始
+
+`info` 命令读一份 PSD/PSB，打印文件头、四分区偏移与长度、色彩模式数据、资源块清单：
+
+```bash
+moon run src/cli --target js -- info sample.psb
+```
+
+输出示例（真实文件 `1layer.psb`）：
+
+```
+文件      sample.psb
+大小      26636 字节
+格式      PSB (版本 2)
+画布      101 × 55
+通道      3
+位深      Bit8
+色彩模式  Rgb
+
+分区
+  Color Mode Data       偏移        30   长度 0
+  Image Resources       偏移        34   长度 19232
+  Layer and Mask Info   偏移     19274   长度 3888
+  Image Data            偏移     23162   长度 3474
+
+图像资源      25 个块
+   1005  ResolutionInfo     -             72 x 72 ppi
+   1036  Thumbnail          -             101x55 JPEG, 2256 byte(s)
+   1057  VersionInfo        -             Adobe Photoshop -> Adobe Photoshop CC 2017 (v1)
+  ...
 ```
 
 ## 文档
