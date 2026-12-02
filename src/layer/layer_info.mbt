@@ -13,6 +13,8 @@ pub struct LayerInfo {
   raw_layer_count : Int32
   layers : Array[LayerRecord]
   channel_data_start : Int64
+  /// 整个 Layer Info 主体，通道数据按记录里的偏移从这里切出。
+  body : Bytes
   trailing : Bytes
 }
 
@@ -117,6 +119,7 @@ pub fn LayerInfo::parse_body(
     raw_layer_count: raw_count,
     layers,
     channel_data_start,
+    body: data,
     trailing: cur.rest(),
   })
 }
@@ -124,7 +127,13 @@ pub fn LayerInfo::parse_body(
 ///|
 /// 空 Layer Info。
 pub fn LayerInfo::empty() -> LayerInfo {
-  { raw_layer_count: 0, layers: [], channel_data_start: 0L, trailing: b"", }
+  {
+    raw_layer_count: 0,
+    layers: [],
+    channel_data_start: 0L,
+    body: b"",
+    trailing: b"",
+  }
 }
 
 ///|
@@ -155,6 +164,26 @@ pub fn LayerInfo::layers(self : LayerInfo) -> Array[LayerRecord] {
 /// 通道数据在 Layer Info 数据内的起始偏移。
 pub fn LayerInfo::channel_data_start(self : LayerInfo) -> Int64 {
   self.channel_data_start
+}
+
+///|
+/// 按通道信息表切出一段通道数据的原始字节（含 2 字节压缩方式）。
+///
+/// 记录里的偏移与长度都相对 Layer Info 主体，越界或尚未回填偏移时返回 `None`。
+pub fn LayerInfo::channel_data(
+  self : LayerInfo,
+  channel : LayerChannel,
+) -> Bytes? {
+  let start = channel.data_offset()
+  let len = channel.data_length()
+  if start < 0L || len < 0L || len > 0x7FFFFFFFL {
+    return None
+  }
+  let end = start + len
+  if end > self.body.length().to_int64() {
+    return None
+  }
+  Some(self.body[start.to_int():end.to_int()].to_owned())
 }
 
 ///|

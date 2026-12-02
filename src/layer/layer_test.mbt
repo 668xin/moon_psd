@@ -394,6 +394,31 @@ test "channel_data_offsets" {
 }
 
 ///|
+/// 按通道信息表切出通道原始字节，供 S3 的通道解码直接使用。
+test "channel_data_accessor" {
+  let record = record_with(
+    "Pixels",
+    0,
+    [(0, 5L)],
+    b"",
+    b"",
+    [],
+    255,
+    0,
+    "norm",
+    b"8BIM",
+    false,
+  )
+  let payload = b"\x00\x00\x01\x02\x03"
+  let info = parse_info(layer_info([record], 1, payload, false))
+  let channel = info.layers()[0].channels()[0]
+  inspect(info.channel_data(channel) == Some(payload), content="true")
+  // 越界长度不抛错，返回 None。
+  let bogus = @layer.LayerChannel::new(0, 99L)
+  inspect(info.channel_data(bogus) == None, content="true")
+}
+
+///|
 /// 混合模式签名必须是 8BIM / 8B64。
 test "reject_bad_blend_signature" {
   let record = record_with(
