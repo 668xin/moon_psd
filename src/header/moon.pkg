@@ -1,0 +1,5 @@
+import {
+  "aoliaoxiaoxin/moon_psd/src/spec",
+  "aoliaoxiaoxin/moon_psd/src/io",
+  "aoliaoxiaoxin/moon_psd/src/error",
+}
