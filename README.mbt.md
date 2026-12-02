@@ -4,15 +4,16 @@ PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang
 
 仓库：[GitHub](https://github.com/668xin/moon_psd) · [Gitee](https://gitee.com/aoliaoxiaoxin/moon_psd)
 
-> 状态：**S0–S6 已完成**。文件头、四分区、色彩模式数据、图像资源块、
+> 状态：**S0–S7 已完成**。文件头、四分区、色彩模式数据、图像资源块、
 > 图层记录与图层树、蒙版结构与附加信息块已可解析，Raw / RLE / ZIP / ZIP+预测
 > 四种通道压缩与 1/8/16/32 位深已可解码；图层蒙版（含 `-3` 真实蒙版）、27 种混合模式
 > 与合成管线（剪贴、组隔离、可见性、画布裁剪）已接入库层；
 > RGB / CMYK / Lab / Gray 互转、Adobe 描述符、EngineData 与文字图层（`TySh`）、
 > 矢量蒙版路径（`vmsk`）也已可解析；
 > **写盘器**可按解析结果往返写回，也能从零创建像素图层与图层组并生成完整 PSD/PSB；
-> `info` / `layers` / `channels` 命令能对真实 PSD/PSB 文件打印容器信息、图层层级与
-> 通道样本统计。211 个测试，`check --deny-warn` 零警告。后续按 S7–S8 推进（校验 → CLI）。
+> **校验器**按 error / warning / info 分级列出结构问题，并支持两份文件的结构差分；
+> `info` / `layers` / `channels` / `validate` / `diff` 命令均已接入。
+> 216 个测试，`check --deny-warn` 零警告。后续按 S8 推进（CLI 补全与文档收尾）。
 
 ## 这是什么
 
@@ -192,6 +193,41 @@ match result {
 默认画布像素上限 4,194,304（2048 × 2048），超过时返回 `Err` 而不是耗尽内存。
 当前简化：调整层 / 文字层按「像素数据无关」跳过，不做效果渲染；图层组蒙版只给警告；
 `Mtrn` / `Mt16` / `Mt32` 是合并结果，不参与逐层合成。
+
+## 校验与差分
+
+`validate` 只读不修，按 error / warning / info 分级列出结构问题，每条带字段、偏移与规则代号：
+
+```bash
+moon run src/cli --target js -- validate sample.psd
+moon run src/cli --target js -- validate sample.psd --json
+```
+
+```text
+moon_psd validate
+
+文件      sample.psd
+[info] layers[0] @ 0 (layer/alpha): 缺少 -1 透明通道
+共 1 条：error 0，warning 0，info 1
+```
+
+`diff` 比较两份文件的结构，输出 Markdown 表格（头部、分区长度、资源 ID、图层摘要）：
+
+```bash
+moon run src/cli --target js -- diff before.psd after.psd
+```
+
+```text
+# PSD 差分报告
+
+- 左：before.psd
+- 右：after.psd
+- 差异：1 项
+
+| 字段 | 左 | 右 |
+|---|---|---|
+| header.width | 100 | 120 |
+```
 
 ## 写盘 API
 

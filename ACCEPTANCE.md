@@ -9,13 +9,13 @@
 
 | # | 标准 | 验证命令 | 当前结果 |
 |---|---|---|---|
-| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ⚠️ 12,458 行（非空，源码 8,603 + 测试 3,855），超出赛事 10,000 行上限约 2,458 行，压缩计划见第七节 |
+| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ⚠️ 13,406 行（非空，源码 9,475 + 测试 3,931），超出赛事 10,000 行上限约 3,406 行，压缩计划见第七节 |
 | 2 | 仓库公开、提交记录清晰 | `git log --oneline` | ✅ Gitee + GitHub 双远程同步，语义化提交 |
-| 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 18 个包（17 个子包 + 根门面包）单向依赖，零警告 |
+| 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 19 个包（18 个子包 + 根门面包）单向依赖，零警告 |
 | 4 | README 目标/安装/用法/示例可复现 | 按 `README.mbt.md` 逐条执行 | ✅ 含真实输出示例与色彩/文本/矢量 API 用法 |
 | 5 | CI 覆盖检查、构建、测试 | `.github/workflows/ci.yml` | ✅ Ubuntu / Windows / macOS 三平台全绿 |
 | 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` / `channels <file>` | ✅ `info` / `layers` 对 12 个真实样本可用；`channels` 已接入同一解析链路，蒙版通道按蒙版矩形解码 |
-| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 211/211 通过（S6 末） |
+| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 216/216 通过（S7 末） |
 | 8 | 发布到 mooncakes.io | `moon publish` | ⬜ 待 S2 后发布首个可用版本 |
 | 9 | OSI 认可许可证 | `cat LICENSE` | ✅ MIT |
 
@@ -158,11 +158,11 @@
 
 ### 代码量超限
 
-S5 新增 4 个包后，非空行数从 9,991 增至 11,838；S6 又增加 620 行，当前
-**12,458 行**（源码 8,603，测试 3,855），超出赛事 10,000 行上限约 2,458 行。
-S7 前需要先执行压缩：合并重复的 `Result` 解包样板、把描述符的引用类分支
+S5 新增 4 个包后，非空行数从 9,991 增至 11,838；S6 增加 620 行，S7 增加 948 行，
+当前 **13,406 行**（源码 9,475，测试 3,931），超出赛事 10,000 行上限约 3,406 行。
+S8 前需要先执行压缩：合并重复的 `Result` 解包样板、把描述符的引用类分支
 收敛为统一跳过函数、删除仅测试使用的访问器、精简部分文档注释与表驱动测试，
-目标压回 10,000 行以内再进入校验阶段。
+目标压回 10,000 行以内再补 CLI。
 
 ## 八、S6 完成判据
 
@@ -187,6 +187,28 @@ S7 前需要先执行压缩：合并重复的 `Result` 解包样板、把描述�
 没有入库 PSD 样本，因此「解析 → 写回 → 再解析」只能覆盖自建文件；
 与 Photoshop 的兼容性验证留待语料恢复到 `tests/fixtures/` 后补跑。
 
-## 九、后续阶段
+## 九、S7 完成判据
 
-S7 起按开发计划书推进；每阶段结束时在此表追加一节。
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 编译零警告 | `moon check --target js --deny-warn` | ✅ 19 个包 |
+| 测试全绿 | `moon test --target js` | ✅ 216/216 |
+| 格式一致 | `moon fmt --check` | ✅ |
+| 头部规则 | 单元测试 `validate/zero_dimensions` | ✅ 零尺寸报 error；通道数、PSD 30000 上限 |
+| 分区一致性 | `sections/overlap` | ✅ 分区长度和超过文件大小时报 error |
+| 图像数据 | 单元测试 `validate/short_image_data` / `bad_compression` | ✅ Raw 长度不足报 error，未知压缩方式报 error |
+| 干净文件 | 单元测试 `validate/clean_file` | ✅ 无 error，单独一条「没有图层分区」info |
+| 图层规则 | `validate` 实现 | ✅ 计数、矩形、通道 ID 重复、通道数据越界、混合键、`lsct` 配对、未解析尾部 |
+| JSON 报告 | 单元测试 `validate/clean_file` | ✅ 含 `diagnostics` 与 errors/warnings/infos 计数 |
+| CLI 接入 | `moon run src/cli --target js -- validate <file> [--json]` | ✅ 在真实生成文件上输出分级报告 |
+| 差分工具 | 单元测试 `validate/diff`；`diff <左> <右>` | ✅ 头部、分区、资源 ID、图层摘要；Markdown 表格；相同文件输出「结构一致」 |
+
+### S7 的验证边界
+
+校验规则只覆盖结构层，不做像素语义判断；差分工具比较**两份文件**，
+尚未接入 psd-tools 1.27.0 做字段级对照——参考对照需要先把 127 个样本恢复到
+`tests/fixtures/`，属于语料工作，与 S8 的 CLI 收尾一起处理。
+
+## 十、后续阶段
+
+S8 起按开发计划书推进；每阶段结束时在此表追加一节。
