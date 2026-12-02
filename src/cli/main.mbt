@@ -47,6 +47,21 @@ fn main {
       return
     }
     cmd_channels(args[1])
+  } else if command == "validate" {
+    if args.length() < 2 {
+      println("error: validate 需要一个文件路径")
+      print_usage()
+      return
+    }
+    let json = args.length() >= 3 && args[2] == "--json"
+    cmd_validate(args[1], json)
+  } else if command == "diff" {
+    if args.length() < 3 {
+      println("error: diff 需要两个文件路径")
+      print_usage()
+      return
+    }
+    cmd_diff(args[1], args[2])
   } else if command == "help" || command == "--help" || command == "-h" {
     print_usage()
   } else {
@@ -543,6 +558,30 @@ fn user_args() -> Array[String] {
 }
 
 ///|
+/// `validate`：分级打印结构问题，`--json` 输出机器可读报告。
+fn cmd_validate(path : String, json : Bool) -> Unit {
+  let data = read_file(path)
+  let report = @validate.validate(data)
+  if json {
+    println(report.to_json())
+    return
+  }
+  println("moon_psd validate")
+  println("")
+  println("文件      \{path}")
+  println(report.to_text())
+}
+
+///|
+/// `diff`：两份文件的结构差分，输出 Markdown。
+fn cmd_diff(left_path : String, right_path : String) -> Unit {
+  let left = read_file(left_path)
+  let right = read_file(right_path)
+  let diffs = @validate.diff_documents(left, right)
+  println(@validate.diff_markdown(left_path, right_path, diffs))
+}
+
+///|
 /// 用法说明。
 fn print_usage() -> Unit {
   println("moon_psd — PSD / PSB 分层图像文档工具")
@@ -558,6 +597,9 @@ fn print_usage() -> Unit {
   println(
     "  channels <文件> 解码图层通道并打印压缩方式与样本统计",
   )
+  println("  validate <文件> 结构校验，按 error/warning/info 分级")
+  println("    --json       输出 JSON 报告")
+  println("  diff <左> <右> 两份文件的结构差分（Markdown）")
   println("  help           显示本说明")
   println("")
   println("示例：")
