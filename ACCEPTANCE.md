@@ -9,13 +9,13 @@
 
 | # | 标准 | 验证命令 | 当前结果 |
 |---|---|---|---|
-| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ✅ 8,150 行（非空），全部 `.mbt`；Python 仅用于离线差分脚本 |
+| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ✅ 9,991 行（非空），全部 `.mbt`；Python 仅用于离线差分脚本 |
 | 2 | 仓库公开、提交记录清晰 | `git log --oneline` | ✅ Gitee + GitHub 双远程同步，语义化提交 |
-| 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 12 个包单向依赖，零警告 |
-| 4 | README 目标/安装/用法/示例可复现 | 按 `README.mbt.md` 逐条执行 | ✅ 含真实输出示例 |
+| 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 13 个包（12 个子包 + 根门面包）单向依赖，零警告 |
+| 4 | README 目标/安装/用法/示例可复现 | 按 `README.mbt.md` 逐条执行 | ✅ 含真实输出示例与合成 API 用法 |
 | 5 | CI 覆盖检查、构建、测试 | `.github/workflows/ci.yml` | ✅ Ubuntu / Windows / macOS 三平台全绿 |
-| 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` / `channels <file>` | ✅ `info` / `layers` 对 12 个真实样本可用；`channels` 为 S3 新增，已接入同一解析链路 |
-| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 175/175 通过（S3 末） |
+| 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` / `channels <file>` | ✅ `info` / `layers` 对 12 个真实样本可用；`channels` 已接入同一解析链路，蒙版通道按蒙版矩形解码 |
+| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 198/198 通过（S4 末） |
 | 8 | 发布到 mooncakes.io | `moon publish` | ⬜ 待 S2 后发布首个可用版本 |
 | 9 | OSI 认可许可证 | `cat LICENSE` | ✅ MIT |
 
@@ -112,6 +112,30 @@
 截断/越界/解压炸弹，共 32 个用例）。`channels` 命令已复用 `info` / `layers`
 相同的分区与图层解析链路，真实样本回归留待语料恢复到 `tests/fixtures/` 后补跑。
 
-## 六、后续阶段
+## 六、S4 完成判据
 
-S4 起按开发计划书推进；每阶段结束时在此表追加一节。
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 编译零警告 | `moon check --target js --deny-warn` | ✅ 13 个包 |
+| 测试全绿 | `moon test --target js` | ✅ 198/198 |
+| 格式一致 | `moon fmt --check` | ✅ |
+| 蒙版通道尺寸 | 单元测试 `mask/sample_inside_rect` / `mask/sample_local` | ✅ 按蒙版矩形解码与取样，坐标换算到文档绝对坐标 |
+| 蒙版状态 | 单元测试 `mask/inverted` / `mask/disabled` / `mask/empty_rect` / `mask/constant_and_mean` | ✅ 反相、停用、空矩形、常量蒙版 |
+| 蒙版接入合成 | `LayerPixels::decode` 中乘到透明度；`composite/empty_document` 覆盖入口 | ✅ 蒙版覆盖率参与 alpha |
+| 28 个混合模式键 | 单元测试 `blend/key_round_trip` | ✅ 4 字符键（含尾空格）与枚举一一对应，未知键归 `Normal` |
+| 27 种像素模式 + Pass Through | 单元测试 `blend/separable_formulas` / `blend/whole_color_modes` | ✅ 39 组手算值；色相/饱和度/颜色/明度按 W3C `SetLum`/`SetSat` 实现 |
+| 合成管线 | 单元测试 `composite/*`（12 个） | ✅ 叠加、透明度、混合、剪贴、组隔离、溶解、画布裁剪、RGBA8 导出 |
+| 通道命令覆盖蒙版 | `moon run src/cli --target js -- channels <file>` | ✅ `-2` / `-3` 按蒙版矩形打印尺寸与 min/max/mean |
+
+### S4 的验证边界
+
+仓库内仍未入库 PSD 样本，蒙版与合成由**手工拼出的字节**覆盖：
+蒙版 2×2 灰度样本放在非原点矩形，验证坐标换算；合成用公开的
+`LayerPixels` / `Canvas` 积木逐项断言。开发期另外用 Python 现场生成了一个
+4×4 两层 PSD（带 `-2` 蒙版）跑通了 `layers` / `channels` 与合成管线，
+该文件未入库。`render` 命令（ASCII 预览 + PPM 导出）因 S4 已到代码量上限，
+顺延到 S8 与其余 CLI 子命令一起补齐。
+
+## 七、后续阶段
+
+S5 起按开发计划书推进；每阶段结束时在此表追加一节。

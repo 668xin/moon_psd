@@ -406,6 +406,152 @@ pub let tag_type_tool : String = "TySh"
 pub let tag_section_divider_nested : String = "lsdk"
 
 ///|
+/// 附加信息块 tag：8 位文档的合并透明数据。
+pub let tag_merged_transparency : String = "Mtrn"
+
+///|
+/// 附加信息块 tag：16 位文档的合并透明数据。
+pub let tag_merged_transparency_16 : String = "Mt16"
+
+///|
+/// 附加信息块 tag：32 位文档的合并透明数据。
+pub let tag_merged_transparency_32 : String = "Mt32"
+
+///|
+/// 像素级混合模式。
+///
+/// 键名来自 Photoshop 文件格式规范；**尾部空格是键的一部分**
+/// （`mul ` / `div ` / `hue ` / `sat ` / `lum `），少一个空格就会匹配失败。
+/// `PassThrough` 只用于图层组，普通图层的该键是非法值。
+#derive(Debug, Eq)
+pub(all) enum BlendMode {
+  PassThrough
+  Normal
+  Dissolve
+  Darken
+  Multiply
+  ColorBurn
+  LinearBurn
+  DarkerColor
+  Lighten
+  Screen
+  ColorDodge
+  LinearDodge
+  LighterColor
+  Overlay
+  SoftLight
+  HardLight
+  VividLight
+  LinearLight
+  PinLight
+  HardMix
+  Difference
+  Exclusion
+  Subtract
+  Divide
+  Hue
+  Saturation
+  Color
+  Luminosity
+}
+
+///|
+/// 从 4 字符键构造混合模式。未知键归为 `Normal`（与 `Compression::from_int`
+/// 同样是宽松映射，解析器需要区分时应先用 `BlendMode::is_valid_key`）。
+pub fn BlendMode::from_key(key : String) -> BlendMode {
+  match key {
+    "pass" => PassThrough
+    "norm" => Normal
+    "diss" => Dissolve
+    "dark" => Darken
+    "mul " => Multiply
+    "idiv" => ColorBurn
+    "lbrn" => LinearBurn
+    "dkCl" => DarkerColor
+    "lite" => Lighten
+    "scrn" => Screen
+    "div " => ColorDodge
+    "lddg" => LinearDodge
+    "lgCl" => LighterColor
+    "over" => Overlay
+    "sLit" => SoftLight
+    "hLit" => HardLight
+    "vLit" => VividLight
+    "lLit" => LinearLight
+    "pLit" => PinLight
+    "hMix" => HardMix
+    "diff" => Difference
+    "smud" => Exclusion
+    "fsub" => Subtract
+    "fdiv" => Divide
+    "hue " => Hue
+    "sat " => Saturation
+    "colr" => Color
+    "lum " => Luminosity
+    _ => Normal
+  }
+}
+
+///|
+/// 该键是否为规范定义的混合模式。
+///
+/// 用「映射后再回写」判断，避免和 `from_key` 维护两份键表：
+/// 未知键会被映射成 `Normal`，回写得到 `norm`，与原键不相等。
+pub fn BlendMode::is_valid_key(key : String) -> Bool {
+  BlendMode::from_key(key).key() == key
+}
+
+///|
+/// 回到 4 字符键。
+pub fn BlendMode::key(self : BlendMode) -> String {
+  match self {
+    PassThrough => "pass"
+    Normal => "norm"
+    Dissolve => "diss"
+    Darken => "dark"
+    Multiply => "mul "
+    ColorBurn => "idiv"
+    LinearBurn => "lbrn"
+    DarkerColor => "dkCl"
+    Lighten => "lite"
+    Screen => "scrn"
+    ColorDodge => "div "
+    LinearDodge => "lddg"
+    LighterColor => "lgCl"
+    Overlay => "over"
+    SoftLight => "sLit"
+    HardLight => "hLit"
+    VividLight => "vLit"
+    LinearLight => "lLit"
+    PinLight => "pLit"
+    HardMix => "hMix"
+    Difference => "diff"
+    Exclusion => "smud"
+    Subtract => "fsub"
+    Divide => "fdiv"
+    Hue => "hue "
+    Saturation => "sat "
+    Color => "colr"
+    Luminosity => "lum "
+  }
+}
+
+///|
+/// 是否为图层组专用的穿透模式。
+pub fn BlendMode::is_pass_through(self : BlendMode) -> Bool {
+  match self {
+    PassThrough => true
+    _ => false
+  }
+}
+
+///|
+/// `pub impl Show for BlendMode`：直接输出 4 字符键。
+pub impl Show for BlendMode with fn output(self, logger) {
+  logger.write_string(self.key())
+}
+
+///|
 /// PSB 下长度字段为 8 字节的附加信息块 tag 列表。
 ///
 /// 规范只对这批 tag 加宽长度字段；其余 tag（包括 `luni` / `lsct` / `lyid`）

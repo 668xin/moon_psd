@@ -4,11 +4,12 @@ PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang
 
 仓库：[GitHub](https://github.com/668xin/moon_psd) · [Gitee](https://gitee.com/aoliaoxiaoxin/moon_psd)
 
-> 状态：**S0 + S1 + S2 + S3 已完成**。文件头、四分区、色彩模式数据、图像资源块、
+> 状态：**S0 + S1 + S2 + S3 + S4 已完成**。文件头、四分区、色彩模式数据、图像资源块、
 > 图层记录与图层树、蒙版结构与附加信息块已可解析，Raw / RLE / ZIP / ZIP+预测
-> 四种通道压缩与 1/8/16/32 位深已可解码；`info` / `layers` / `channels` 命令
-> 能对真实 PSD/PSB 文件打印容器信息、图层层级与通道样本统计。
-> 175 个测试，`check --deny-warn` 零警告。后续按 S4–S8 推进（蒙版/合成 → 写盘）。
+> 四种通道压缩与 1/8/16/32 位深已可解码；图层蒙版（含 `-3` 真实蒙版）、27 种混合模式
+> 与合成管线（剪贴、组隔离、可见性、画布裁剪）已接入库层；
+> `info` / `layers` / `channels` 命令能对真实 PSD/PSB 文件打印容器信息、图层层级与
+> 通道样本统计。198 个测试，`check --deny-warn` 零警告。后续按 S5–S8 推进（色彩/文本/矢量 → 写盘 → 校验 → CLI）。
 
 ## 这是什么
 
@@ -27,11 +28,12 @@ Moon PSD 的目标是让 MoonBit 程序能够原生地打开、解析、合成�
 | 容器 | 文件头解析、四分区（Color Mode / Image Resources / Layer and Mask / Image Data）、PSD 与 PSB 双格式 |
 | 图层 | ✅ 图层记录、图层树与分组、图层蒙版结构、剪贴蒙版链、附加信息块（`luni` / `lsct` / `lyid` / `TySh` / `vmsk` 等）、`Lr16`/`Lr32` 回退 |
 | 通道 | ✅ Raw / RLE(PackBits) / ZIP / ZIP+预测 四种压缩，位深 1 / 8 / 16 / 32，解码与编码 |
-| 合成 | 27 种像素级混合模式 + Pass Through，剪贴蒙版、图层组隔离 |
+| 蒙版 | ✅ 用户蒙版 / 真实用户蒙版通道按蒙版矩形解码，反相、停用与默认颜色 |
+| 合成 | ✅ 27 种像素级混合模式 + Pass Through，剪贴蒙版、组隔离、蒙版接入、画布裁剪 |
 | 文本与矢量 | EngineData 解析、贝塞尔路径 |
 | 写盘 | 从图层树生成合规文件、`parse → write → parse` 往返校验 |
 | 校验 | 结构校验器、分级诊断、机器可读输出 |
-| CLI | ✅ `info` / `layers` / `channels`；S8 补 `dump` / `build` / `check` |
+| CLI | ✅ `info` / `layers` / `channels`；S8 补 `render` / `dump` / `build` / `check` |
 
 明确不做：图层效果渲染、3D 图层、视频图层、Photoshop 专有色彩管理引擎。
 
@@ -155,7 +157,38 @@ moon run src/cli --target js -- channels sample.psd
 
 通道数据以 2 字节压缩方式开头：Raw 直通、RLE 按行做 PackBits、
 ZIP 整块解压、ZIP+预测解压后再按行还原 delta；尺寸为 0 的通道（形状层常见）
-直接返回空数据。蒙版通道（-2 / -3）的尺寸来自蒙版矩形，留到 S4 接入。
+直接返回空数据。蒙版通道（-2 / -3）按**蒙版矩形**解码，尺寸与图层矩形通常不同；
+只有蒙版头、没有通道数据时标记为「空蒙版」。
+
+## 合成 API
+
+`src/composite` 把图层树压成 RGBA 画布，`src/blend` 提供 28 个模式键的纯函数实现，
+`src/mask` 负责蒙版取样。库里只处理 `Bytes` 与 `Double`，不做文件 IO：
+
+```moonbit
+let result = @composite.composite(
+  layer_info,               // @layer.LayerInfo
+  header.width,             // 画布宽
+  header.height,            // 画布高
+  header.depth,             // @spec.Depth
+  header.is_psb(),
+  @composite.CompositeOptions::default(),
+)
+match result {
+  Ok(rendered) => {
+    let bytes = rendered.canvas().to_rgba8()   // RGBA8，长度 = 宽 × 高 × 4
+    println("\{rendered.drawn_layers()} 层参与合成，\{bytes.length()} 字节")
+    for warning in rendered.warnings() {
+      println(warning)
+    }
+  }
+  Err(e) => println("合成失败  \{e}")
+}
+```
+
+默认画布像素上限 4,194,304（2048 × 2048），超过时返回 `Err` 而不是耗尽内存。
+当前简化：调整层 / 文字层按「像素数据无关」跳过，不做效果渲染；图层组蒙版只给警告；
+`Mtrn` / `Mt16` / `Mt32` 是合并结果，不参与逐层合成。
 
 ## 文档
 
