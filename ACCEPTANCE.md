@@ -9,13 +9,13 @@
 
 | # | 标准 | 验证命令 | 当前结果 |
 |---|---|---|---|
-| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ✅ 5,761 行，全部 `.mbt`；Python 仅用于离线差分脚本 |
+| 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ✅ 6,853 行（非空），全部 `.mbt`；Python 仅用于离线差分脚本 |
 | 2 | 仓库公开、提交记录清晰 | `git log --oneline` | ✅ Gitee + GitHub 双远程同步，语义化提交 |
 | 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 12 个包单向依赖，零警告 |
 | 4 | README 目标/安装/用法/示例可复现 | 按 `README.mbt.md` 逐条执行 | ✅ 含真实输出示例 |
 | 5 | CI 覆盖检查、构建、测试 | `.github/workflows/ci.yml` | ✅ Ubuntu / Windows / macOS 三平台全绿 |
 | 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` | ✅ 对 12 个真实样本可用 |
-| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 125/125 通过（S2 末） |
+| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 143/143 通过（S2 末） |
 | 8 | 发布到 mooncakes.io | `moon publish` | ⬜ 待 S2 后发布首个可用版本 |
 | 9 | OSI 认可许可证 | `cat LICENSE` | ✅ MIT |
 
@@ -60,7 +60,7 @@
 | 项 | 命令 | 结果 |
 |---|---|---|
 | 编译零警告 | `moon check --target js --deny-warn` | ✅ 12 个包 |
-| 测试全绿 | `moon test --target js` | ✅ 125/125 |
+| 测试全绿 | `moon test --target js` | ✅ 143/143 |
 | 格式一致 | `moon fmt --check` | ✅ |
 | 图层记录解析 | `moon run src/cli --target js -- layers <file>` | ✅ 12 个真实样本 |
 | 图层树与分组 | 同上，输入 `group.psd` / `hidden-groups.psd` / `empty-group.psd` | ✅ 层级、可见性、空组正确 |
@@ -69,6 +69,10 @@
 | PSB 8 字节通道长度 | 同上，输入 `1layer.psb` / `group.psb` | ✅ |
 | 未知附加信息块透传 | 单元测试 `unknown_tag_is_preserved` | ✅ |
 | 附加块补齐差异 | 单元测试 `tagged_block_padding_4` / `unpadded_block_is_accepted` | ✅ 补齐与不补齐两种文件都能解析 |
+| 图层蒙版结构 | 单元测试 `parse_basic_mask` / `real_mask_rect` / `mask_parameters` | ✅ 矩形、默认色、标志位、真实头、参数块 |
+| 附加信息块分类 | 单元测试 `tag_kind_dispatch` / `tag_numeric_accessors` | ✅ 16 类 tag + 未知透传 |
+| 剪贴蒙版链 | 单元测试 `clipping_chain` / `clipping_chain_broken_by_group` | ✅ 基底、连续剪贴层、组打断 |
+| 附加块展开 | `moon run src/cli --target js -- layers <file> --tags` | ✅ 逐层打印分类与摘要 |
 
 ### S2 的真实样本对照结果
 

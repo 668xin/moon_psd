@@ -5,8 +5,9 @@ PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang
 仓库：[GitHub](https://github.com/668xin/moon_psd) · [Gitee](https://gitee.com/aoliaoxiaoxin/moon_psd)
 
 > 状态：**S0 + S1 + S2 已完成**。文件头、四分区、色彩模式数据、图像资源块、
-> 图层记录与图层树已可解析，`info` / `layers` 命令能对真实 PSD/PSB 文件打印
-> 容器信息与图层层级。125 个测试，`check --deny-warn` 零警告。后续按 S3–S8
+> 图层记录与图层树已可解析，图层蒙版结构、附加信息块分类与剪贴蒙版链也已建模；
+> `info` / `layers` 命令能对真实 PSD/PSB 文件打印容器信息与图层层级。
+> 143 个测试，`check --deny-warn` 零警告。后续按 S3–S8
 > 推进（通道解码 → 蒙版/合成 → 写盘）。
 
 ## 这是什么
@@ -24,7 +25,7 @@ Moon PSD 的目标是让 MoonBit 程序能够原生地打开、解析、合成�
 | 层 | 内容 |
 |---|---|
 | 容器 | 文件头解析、四分区（Color Mode / Image Resources / Layer and Mask / Image Data）、PSD 与 PSB 双格式 |
-| 图层 | ✅ 图层记录、图层树与分组、附加信息块（`luni` / `lsct` / `lyid` / `TySh` / `vmsk` 等）、`Lr16`/`Lr32` 回退 |
+| 图层 | ✅ 图层记录、图层树与分组、图层蒙版结构、剪贴蒙版链、附加信息块（`luni` / `lsct` / `lyid` / `TySh` / `vmsk` 等）、`Lr16`/`Lr32` 回退 |
 | 通道 | Raw / RLE(PackBits) / ZIP / ZIP+预测 四种压缩，位深 1 / 8 / 16 / 32 |
 | 合成 | 27 种像素级混合模式 + Pass Through，剪贴蒙版、图层组隔离 |
 | 文本与矢量 | EngineData 解析、贝塞尔路径 |
@@ -122,8 +123,24 @@ moon run src/cli --target js -- layers group.psd
 
 图层树（自下而上）
 - Background  100x200 at (0, 0)  可见  混合 [norm]  255/255  3 通道
-[组] Group 1  可见  4 通道  1 子项
+[组] Group 1  可见  混合 [pass]  255/255  4 通道  1 子项
   - Shape 1  41x74 at (25, 24)  可见  混合 [norm]  255/255  4 通道
+```
+
+加 `--tags` 会逐层展开附加信息块：
+
+```bash
+moon run src/cli --target js -- layers group.psd --tags
+```
+
+```
+图层树（自下而上）
+- Background  100x200 at (0, 0)  可见  混合 [norm]  255/255  3 通道
+  · luni "Background"  ·  unicode name
+  · lyid 2  ·  layer id
+[组] Group 1  可见  混合 [pass]  255/255  4 通道  1 子项
+  · luni "Group 1"  ·  unicode name
+  · lsct open folder  ·  section divider
 ```
 
 分组标记不配对时不会报错：树会降级成文件顺序的平坦列表，并打印诊断。
