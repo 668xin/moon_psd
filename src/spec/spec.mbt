@@ -274,3 +274,101 @@ pub fn ColorMode::is_integer_8bit(self : ColorMode) -> Bool {
     Multichannel | Reserved => false
   }
 }
+
+///|
+/// 图层通道 ID：红、绿、蓝（灰度/索引模式下只有 0）。
+pub let channel_id_red : Int32 = 0
+
+///|
+/// 图层通道 ID：绿。
+pub let channel_id_green : Int32 = 1
+
+///|
+/// 图层通道 ID：蓝。
+pub let channel_id_blue : Int32 = 2
+
+///|
+/// 图层通道 ID：透明蒙版。
+pub let channel_id_transparency : Int32 = -1
+
+///|
+/// 图层通道 ID：用户提供的图层蒙版。
+pub let channel_id_user_mask : Int32 = -2
+
+///|
+/// 图层通道 ID：真实用户蒙版（同时存在用户蒙版与矢量蒙版时）。
+pub let channel_id_real_mask : Int32 = -3
+
+///|
+/// `lsct` 分区类型：普通图层（不参与分组）。
+pub let section_divider_other : Int32 = 0
+
+///|
+/// `lsct` 分区类型：展开的图层组头（组的**结束**标记）。
+pub let section_divider_open_folder : Int32 = 1
+
+///|
+/// `lsct` 分区类型：折叠的图层组头（组的**结束**标记）。
+pub let section_divider_closed_folder : Int32 = 2
+
+///|
+/// `lsct` 分区类型：组边界标记（组的**开始**标记）。
+///
+/// 文件里的图层记录是自下而上排列的：组边界在组的底部，
+/// 组头（1 / 2）在组的顶部。树构建必须先见到 3 才允许见到 1 / 2。
+pub let section_divider_bounding : Int32 = 3
+
+///|
+/// 附加信息块 tag：Unicode 图层名。
+pub let tag_unicode_name : String = "luni"
+
+///|
+/// 附加信息块 tag：分区（图层组）标记。
+pub let tag_section_divider : String = "lsct"
+
+///|
+/// 附加信息块 tag：图层 ID。
+pub let tag_layer_id : String = "lyid"
+
+///|
+/// 16 位文档的图层信息块。部分 Photoshop 版本会把图层数据放在这里，
+/// 而 Layer Info 分区本身为空。
+pub let tag_layer_16 : String = "Lr16"
+
+///|
+/// 32 位文档的图层信息块。
+pub let tag_layer_32 : String = "Lr32"
+
+///|
+/// PSB 下长度字段为 8 字节的附加信息块 tag 列表。
+///
+/// 规范只对这批 tag 加宽长度字段；其余 tag（包括 `luni` / `lsct` / `lyid`）
+/// 在 PSB 下仍是 4 字节。把这批记错会让后续所有 tag 整体错位。
+fn is_psb_long_tag(key : String) -> Bool {
+  match key {
+    "LMsk"
+    | "Lr16"
+    | "Lr32"
+    | "Layr"
+    | "Mt16"
+    | "Mt32"
+    | "Mtrn"
+    | "Alph"
+    | "FMsk"
+    | "lnk2"
+    | "FEid"
+    | "FXid"
+    | "PxSD" => true
+    _ => false
+  }
+}
+
+///|
+/// 附加信息块长度字段的宽度：PSD 恒为 4；PSB 仅对特定 tag 为 8。
+pub fn tagged_block_length_width(key : String, is_psb : Bool) -> Int32 {
+  if is_psb && is_psb_long_tag(key) {
+    8
+  } else {
+    4
+  }
+}

@@ -4,6 +4,7 @@ import {
   "aoliaoxiaoxin/moon_psd/src/header",
   "aoliaoxiaoxin/moon_psd/src/color",
   "aoliaoxiaoxin/moon_psd/src/resource",
+  "aoliaoxiaoxin/moon_psd/src/layer",
 }
 
 pkgtype(kind: "executable")

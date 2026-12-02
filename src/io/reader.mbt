@@ -106,6 +106,36 @@ pub fn Reader::read_pascal_string(self : Reader) -> String? {
 }
 
 ///|
+/// 读 Pascal 字符串，并按指定对齐宽度补齐。
+///
+/// 图层的旧式名字按 **4 字节**对齐（资源块名是 2 字节），所以不能复用
+/// `read_pascal_string`。补齐按 `1 + 长度` 计算，空名占 4 字节。
+///
+/// 末尾补齐字节缺失时**不报错**：真实文件里存在最后一个名字刚好顶到
+/// 块边界、没写补齐字节的情况，此时能读出名字比整体失败更有价值。
+pub fn Reader::read_pascal_string_padded(
+  self : Reader,
+  align : Int32,
+) -> String? {
+  let len = match self.read_u8_int() {
+    None => return None
+    Some(v) => v
+  }
+  let body = match self.read_bytes(len) {
+    None => return None
+    Some(b) => b
+  }
+  if align > 0 {
+    let total = 1 + len
+    let rem = total % align
+    if rem != 0 {
+      let _ = self.skip(align - rem)
+    }
+  }
+  Some(latin1_to_string(body))
+}
+
+///|
 /// 读 Unicode 字符串：4 字节码元计数 + 每个码元 2 字节大端。
 ///
 /// 计数单位是 **UTF-16 码元**，不是字节：`n` 个码元读 `n * 2` 字节。
@@ -186,6 +216,25 @@ pub fn Reader::read_u32_be_i32(self : Reader) -> Int32? {
   match self.read_u32_be() {
     None => None
     Some(v) => if v > 0x7FFFFFFFL { None } else { Some(v.to_int()) }
+  }
+}
+
+///|
+/// 读 4 字节大端**有符号**整数。
+///
+/// 图层矩形的 top / left 允许为负（图层超出画布左上角），
+/// 不能走 `read_u32_be_i32`——它会把 ≥ 2^31 的值当成越界返回 `None`。
+pub fn Reader::read_i32_be(self : Reader) -> Int32? {
+  match self.read_u32_be() {
+    None => None
+    Some(v) =>
+      Some(
+        if v >= 0x80000000L {
+          (v - 0x100000000L).to_int()
+        } else {
+          v.to_int()
+        },
+      )
   }
 }
 

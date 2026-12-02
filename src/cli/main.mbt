@@ -32,6 +32,13 @@ fn main {
       return
     }
     cmd_info(args[1])
+  } else if command == "layers" {
+    if args.length() < 2 {
+      println("error: layers 需要一个文件路径")
+      print_usage()
+      return
+    }
+    cmd_layers(args[1])
   } else if command == "help" || command == "--help" || command == "-h" {
     print_usage()
   } else {
@@ -122,6 +129,120 @@ fn cmd_info(path : String) -> Unit {
 }
 
 ///|
+/// `layers`：打印图层树与每层摘要。
+fn cmd_layers(path : String) -> Unit {
+  let data = read_file(path)
+  println("moon_psd layers")
+  println("")
+  println("文件      \{path}")
+  let layout = match @header.SectionLayout::parse(data) {
+    Err(e) => {
+      println("解析失败  \{e}")
+      return
+    }
+    Ok(l) => l
+  }
+  let header = match @header.FileHeader::parse(data) {
+    Err(e) => {
+      println("文件头解析失败  \{e}")
+      return
+    }
+    Ok(h) => h
+  }
+  println("格式      \{if header.is_psb() { "PSB" } else { "PSD" }}")
+  println("画布      \{header.width} × \{header.height}")
+  println("")
+  let section = layout.layer_and_mask.slice(data)
+  let info = match
+    @layer.LayerAndMask::parse(
+      section,
+      header.is_psb(),
+      layout.layer_and_mask.offset,
+    ) {
+    Err(e) => {
+      println("图层解析失败  \{e}")
+      return
+    }
+    Ok(v) => v
+  }
+  println("图层记录    \{info.layer_count()} 条（含组标记）")
+  println(
+    "图层来源    \{if info.is_from_layer_tag() { "Lr16/Lr32 附加信息块" } else { "Layer Info 分区" }}",
+  )
+  println("全局蒙版    \{info.global_mask()}")
+  println("附加信息块  \{info.additional_blocks().count()} 个")
+  println("")
+  if info.layer_info().has_transparency_merged() {
+    println(
+      "注意        图层计数为负：首通道携带合并结果的透明信息",
+    )
+    println("")
+  }
+  let tree = @layer.LayerTree::build(info.layer_info().layers())
+  for record in info.layer_info().layers() {
+    if record.extra_trailing().length() > 0 {
+      println(
+        "警告      图层 \{record.display_name()} 的附加信息块末尾有 \{record.extra_trailing().length()} 字节未解析",
+      )
+    }
+  }
+  if info.additional_blocks().trailing().length() > 0 {
+    println(
+      "警告      分区附加信息块末尾有 \{info.additional_blocks().trailing().length()} 字节未解析",
+    )
+  }
+  if tree.is_degraded() {
+    for diagnostic in tree.diagnostics() {
+      println("警告      \{diagnostic}")
+    }
+    println("")
+  }
+  println("实际图层    \{tree.leaf_count()} 个")
+  if tree.root_count() == 0 {
+    println("（无图层）")
+  } else {
+    println("")
+    println("图层树（自下而上）")
+    print_layer_nodes(tree.roots(), 0)
+  }
+}
+
+///|
+/// 递归打印图层树。
+fn print_layer_nodes(nodes : Array[@layer.LayerNode], depth : Int32) -> Unit {
+  for node in nodes {
+    let record = node.record()
+    let indent = indent_of(depth)
+    let visibility = if record.is_visible() { "可见" } else { "隐藏" }
+    let mask = if record.has_mask() { "  蒙版" } else { "" }
+    if node.is_group() {
+      println(
+        "\{indent}[组] \{record.display_name()}  \{visibility}  \{record.channel_count()} 通道  \{node.child_count()} 子项",
+      )
+    } else {
+      println(
+        "\{indent}- \{record.display_name()}  \{record.rect().describe()}  \{visibility}  混合 [\{record.blend_key()}]  \{record.opacity()}/255  \{record.channel_count()} 通道\{mask}",
+      )
+    }
+    if node.child_count() > 0 {
+      print_layer_nodes(node.children(), depth + 1)
+    }
+  }
+}
+
+///|
+/// 每层缩进两个空格。
+fn indent_of(depth : Int32) -> String {
+  let sb = StringBuilder()
+  let mut i = 0
+  while i < depth {
+    sb.write_string("  ")
+    i = i + 1
+  }
+  sb.to_string()
+}
+
+///|
 /// 打印一个分区的偏移与长度。
 fn print_span(label : String, span : @header.Span) -> Unit {
   println(
@@ -207,8 +328,10 @@ fn print_usage() -> Unit {
   println(
     "  info <文件>    打印文件头、四分区布局、色彩模式数据与图像资源",
   )
+  println("  layers <文件>  打印图层树与每层摘要")
   println("  help           显示本说明")
   println("")
   println("示例：")
   println("  moon run src/cli --target js -- info sample.psd")
+  println("  moon run src/cli --target js -- layers sample.psd")
 }
