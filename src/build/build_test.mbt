@@ -81,6 +81,9 @@ test "build/psb_document" {
   assert_true(header.is_psb())
   let layout = @header.SectionLayout::parse(bytes).unwrap()
   assert_true(layout.is_consistent())
+  let report = @validate.validate(bytes)
+  assert_eq(report.error_count(), 0)
+  assert_eq(report.warning_count(), 0)
 }
 
 ///|

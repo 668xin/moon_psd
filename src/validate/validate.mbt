@@ -507,14 +507,24 @@ fn check_layers(
       "图层计数 \{info.raw_layer_count()} 与实际 \{layers.length()} 条记录不符",
     )
   }
-  if info.trailing().length() > 0 {
+  let trailing = info.trailing()
+  // Layer Info 按 4 字节对齐，末尾 1–3 个零字节是规范允许的填充，不算残余。
+  let mut padding = trailing.length() > 0 && trailing.length() < 4
+  if padding {
+    for i in 0..<trailing.length() {
+      if trailing[i] != b'\x00' {
+        padding = false
+      }
+    }
+  }
+  if trailing.length() > 0 && !padding {
     add(
       report,
       Warning,
       "layers/trailing",
       "layer_info",
       layout.layer_and_mask.offset,
-      "Layer Info 末尾有 \{info.trailing().length()} 字节未解析",
+      "Layer Info 末尾有 \{trailing.length()} 字节未解析",
     )
   }
   let mut depth = 0

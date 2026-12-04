@@ -10,7 +10,7 @@ PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang
 moon add 668xin/moon_psd
 ```
 
-已发布到 mooncakes.io：`668xin/moon_psd@0.1.0`。
+已发布到 mooncakes.io：`668xin/moon_psd@0.1.1`。
 
 > 状态：**S0–S8 已完成**。文件头、四分区、色彩模式数据、图像资源块、
 > 图层记录与图层树、蒙版结构与附加信息块已可解析，Raw / RLE / ZIP / ZIP+预测
@@ -140,7 +140,7 @@ moon run src/cli --target js -- layers group.psd
 
 图层树（自下而上）
 - Background  100x200 at (0, 0)  可见  混合 [norm]  255/255  3 通道
-[组] Group 1  可见  混合 [pass]  255/255  4 通道  1 子项
+[组] Group 1  可见  混合 [norm]  255/255  4 通道  1 子项
   - Shape 1  41x74 at (25, 24)  可见  混合 [norm]  255/255  4 通道
 ```
 
@@ -155,7 +155,7 @@ moon run src/cli --target js -- layers group.psd --tags
 - Background  100x200 at (0, 0)  可见  混合 [norm]  255/255  3 通道
   · luni "Background"  ·  unicode name
   · lyid 2  ·  layer id
-[组] Group 1  可见  混合 [pass]  255/255  4 通道  1 子项
+[组] Group 1  可见  混合 [norm]  255/255  4 通道  1 子项
   · luni "Group 1"  ·  unicode name
   · lsct open folder  ·  section divider
 ```
@@ -373,12 +373,12 @@ match @vector.VectorPath::from_record(record) {
 
 | 文档 | 内容 |
 |---|---|
-| [项目申报书](项目申报书.md) | 项目定位、生态空白论证、核心功能范围、预期验收产物、参考边界 |
+| [项目申报书](项目申报书.md) | 项目定位、生态空白论证、核心功能范围、功能边界、参考说明 |
 | [开发计划书](开发计划书.md) | 活动要求对齐、技术前提、目录结构、S0–S8 阶段与提交计划、代码量估算、风险对策 |
 | [docs/格式笔记.md](docs/格式笔记.md) | 实测的字段偏移与踩坑记录（S0 起持续补充） |
 | [docs/真实样本报告.md](docs/真实样本报告.md) | 127 个 psd-tools 样本的解析、校验、往返与字段对照结果 |
 | [docs/性能基准.md](docs/性能基准.md) | 解析 / 写盘耗时，与 psd-tools 的量级对比 |
-| [ACCEPTANCE.md](ACCEPTANCE.md) | 每条验收标准 ↔ 可执行命令与结果（随阶段补全） |
+| [ACCEPTANCE.md](ACCEPTANCE.md) | 每条验收标准 ↔ 可执行命令与结果（全部完成） |
 
 ## 许可证
 

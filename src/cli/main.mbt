@@ -78,7 +78,7 @@ fn main {
       print_usage()
       return
     }
-    cmd_diff(args[1], args[2])
+    cmd_diff(args[1], args[2], json)
   } else if command == "dump" {
     if args.length() < 4 {
       println("error: dump 需要 <文件> <图层序号> <输出.png>")
@@ -679,11 +679,29 @@ fn cmd_validate(path : String, json : Bool) -> Unit {
 
 ///|
 /// `diff`：两份文件的结构差分，输出 Markdown。
-fn cmd_diff(left_path : String, right_path : String) -> Unit {
+fn cmd_diff(left_path : String, right_path : String, json : Bool) -> Unit {
   let left = read_file(left_path)
   let right = read_file(right_path)
   let diffs = @validate.diff_documents(left, right)
-  println(@validate.diff_markdown(left_path, right_path, diffs))
+  if json {
+    let out = StringBuilder()
+    out.write_string("{\"left\":\"\{json_escape(left_path)}\",")
+    out.write_string("\"right\":\"\{json_escape(right_path)}\",")
+    out.write_string("\"count\":\{diffs.length()},\"differences\":[")
+    for i in 0..<diffs.length() {
+      if i > 0 {
+        out.write_string(",")
+      }
+      let diff = diffs[i]
+      out.write_string("{\"field\":\"\{json_escape(diff.field)}\",")
+      out.write_string("\"left\":\"\{json_escape(diff.left)}\",")
+      out.write_string("\"right\":\"\{json_escape(diff.right)}\"}")
+    }
+    out.write_string("]}")
+    println(out.to_string())
+  } else {
+    println(@validate.diff_markdown(left_path, right_path, diffs))
+  }
 }
 
 ///|
