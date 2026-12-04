@@ -1,4 +1,4 @@
-﻿// Moon PSD — PSD / PSB 分层图像文档读写引擎
+// Moon PSD — PSD / PSB 分层图像文档读写引擎
 //
 // 重要：preferred_target 必须为 "js"。
 // 本机 wasm 运行时（moonrun.exe）加载失败，导致：

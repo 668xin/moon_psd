@@ -1,4 +1,4 @@
-﻿# Moon PSD
+# Moon PSD
 
 PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang.com/) 实现。
 
