@@ -13,11 +13,11 @@
 
 name = "668xin/moon_psd"
 
-version = "0.1.1"
+version = "0.1.2"
 
 readme = "README.mbt.md"
 
-repository = "https://gitee.com/aoliaoxiaoxin/moon_psd"
+repository = "https://github.com/668xin/moon_psd"
 
 license = "MIT"
 

@@ -10,13 +10,13 @@
 | # | 标准 | 验证命令 | 当前结果 |
 |---|---|---|---|
 | 1 | 以 MoonBit 为主要实现语言 | `find src -name '*.mbt' \| xargs wc -l` | ✅ 全部为 MoonBit；非空行数见第七节（超出 10,000 行上限，优先保证功能完整） |
-| 2 | 仓库公开、提交记录清晰 | `git log --oneline` | ✅ Gitee + GitHub 双远程同步，语义化提交 |
+| 2 | 仓库公开、提交记录清晰 | `git log --oneline` | ✅ GitHub 单一远程，语义化提交 |
 | 3 | 结构清晰、能完成声明功能 | `moon check --target js --deny-warn` | ✅ 22 个源码包 + 4 个示例包单向依赖，零警告 |
 | 4 | README 目标/安装/用法/示例可复现 | 按 `README.mbt.md` 逐条执行 | ✅ 含真实输出示例与色彩/文本/矢量 API 用法 |
 | 5 | CI 覆盖检查、构建、测试 | `.github/workflows/ci.yml` | ✅ Ubuntu / Windows / macOS 三平台全绿 |
 | 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` / `channels <file>` / `dump` / `build` / `roundtrip`；`examples/` 四个示例 | ✅ 127 个真实样本可用；四个示例见第十一节 |
 | 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 256/256 通过（S8 末） |
-| 8 | 发布到 mooncakes.io | `moon publish` | ✅ 已发布 `668xin/moon_psd@0.1.1`；临时项目 `moon add` 后编译运行通过 |
+| 8 | 发布到 mooncakes.io | `moon publish` | ✅ 已发布 `668xin/moon_psd@0.1.2`；临时项目 `moon add` 后编译运行通过 |
 | 9 | OSI 认可许可证 | `cat LICENSE` | ✅ MIT |
 
 ## 二、S0 完成判据
