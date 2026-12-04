@@ -306,11 +306,8 @@ fn apply_line(
 }
 
 ///|
-/// 解析 `layer` 行。
-fn parse_pixel(tokens : Array[String]) -> PixelLine? {
-  if tokens.length() < 9 {
-    return None
-  }
+/// 读取名字与矩形（x y w h）。
+fn name_rect(tokens : Array[String]) -> (String, Int32, Int32, Int32, Int32)? {
   let name = match token_at(tokens, 1) {
     Some(v) => v
     None => return None
@@ -328,6 +325,41 @@ fn parse_pixel(tokens : Array[String]) -> PixelLine? {
     None => return None
   }
   let h = match int_at(tokens, 5) {
+    Some(v) => v
+    None => return None
+  }
+  Some((name, x, y, w, h))
+}
+
+///|
+/// 读取 `r,g,b` 三元组。
+fn color_at(value : String) -> (Int32, Int32, Int32)? {
+  let parts = split_char(value, ',')
+  if parts.length() < 3 {
+    return None
+  }
+  let red = match parse_int(parts[0]) {
+    Some(v) => v
+    None => return None
+  }
+  let green = match parse_int(parts[1]) {
+    Some(v) => v
+    None => return None
+  }
+  let blue = match parse_int(parts[2]) {
+    Some(v) => v
+    None => return None
+  }
+  Some((red, green, blue))
+}
+
+///|
+/// 解析 `layer` 行。
+fn parse_pixel(tokens : Array[String]) -> PixelLine? {
+  if tokens.length() < 9 {
+    return None
+  }
+  let (name, x, y, w, h) = match name_rect(tokens) {
     Some(v) => v
     None => return None
   }
@@ -398,23 +430,7 @@ fn parse_text(tokens : Array[String]) -> TextLine? {
   if tokens.length() < 7 {
     return None
   }
-  let name = match token_at(tokens, 1) {
-    Some(v) => v
-    None => return None
-  }
-  let x = match int_at(tokens, 2) {
-    Some(v) => v
-    None => return None
-  }
-  let y = match int_at(tokens, 3) {
-    Some(v) => v
-    None => return None
-  }
-  let w = match int_at(tokens, 4) {
-    Some(v) => v
-    None => return None
-  }
-  let h = match int_at(tokens, 5) {
+  let (name, x, y, w, h) = match name_rect(tokens) {
     Some(v) => v
     None => return None
   }
@@ -436,23 +452,13 @@ fn parse_text(tokens : Array[String]) -> TextLine? {
           None => return None
         }
       Some(("color", value)) => {
-        let parts = split_char(value, ',')
-        if parts.length() >= 3 {
-          red = match parse_int(parts[0]) {
-            Some(v) => v
-            None => return None
-          }
-          green = match parse_int(parts[1]) {
-            Some(v) => v
-            None => return None
-          }
-          blue = match parse_int(parts[2]) {
-            Some(v) => v
-            None => return None
-          }
-        } else {
-          return None
+        let (r, g, b) = match color_at(value) {
+          Some(v) => v
+          None => return None
         }
+        red = r
+        green = g
+        blue = b
       }
       _ => return None
     }
@@ -478,23 +484,7 @@ fn parse_adjustment(tokens : Array[String]) -> AdjustmentLine? {
   if tokens.length() < 6 {
     return None
   }
-  let name = match token_at(tokens, 1) {
-    Some(v) => v
-    None => return None
-  }
-  let x = match int_at(tokens, 2) {
-    Some(v) => v
-    None => return None
-  }
-  let y = match int_at(tokens, 3) {
-    Some(v) => v
-    None => return None
-  }
-  let w = match int_at(tokens, 4) {
-    Some(v) => v
-    None => return None
-  }
-  let h = match int_at(tokens, 5) {
+  let (name, x, y, w, h) = match name_rect(tokens) {
     Some(v) => v
     None => return None
   }
@@ -523,23 +513,13 @@ fn parse_adjustment(tokens : Array[String]) -> AdjustmentLine? {
           None => return None
         }
       Some(("color", value)) => {
-        let parts = split_char(value, ',')
-        if parts.length() >= 3 {
-          red = match parse_int(parts[0]) {
-            Some(v) => v
-            None => return None
-          }
-          green = match parse_int(parts[1]) {
-            Some(v) => v
-            None => return None
-          }
-          blue = match parse_int(parts[2]) {
-            Some(v) => v
-            None => return None
-          }
-        } else {
-          return None
+        let (r, g, b) = match color_at(value) {
+          Some(v) => v
+          None => return None
         }
+        red = r
+        green = g
+        blue = b
       }
       _ => return None
     }

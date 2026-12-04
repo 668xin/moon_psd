@@ -1,7 +1,5 @@
 ///|
 /// 写盘测试：从零生成 → 解析 → 再写回，覆盖 PSD / PSB 与图层组标记。
-
-///|
 fn rgba_2x2() -> Bytes {
   b"\xff\x00\x00\xff\x00\xff\x00\x80\x00\x00\xff\xff\xff\xff\xff\x00"
 }

@@ -1,7 +1,5 @@
 ///|
 /// `spec` 包单元测试：枚举映射、Show 输出、色彩模式通道数。
-
-///|
 test "compression_from_int" {
   inspect(@spec.Compression::from_int(0), content="Raw")
   inspect(@spec.Compression::from_int(1), content="Rle")

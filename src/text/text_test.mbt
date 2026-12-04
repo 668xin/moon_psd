@@ -1,7 +1,5 @@
 ///|
 /// EngineData 与 TySh 测试：手工拼出含转义字符串、样式段与字体的最小数据。
-
-///|
 fn utf16(w : @io.Writer, s : String) -> Unit {
   w.write_bytes(@utf16.encode(s, bom=false, endianness=@utf16.Big))
 }

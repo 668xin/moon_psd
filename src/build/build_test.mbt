@@ -1,7 +1,5 @@
 ///|
 /// 描述文件测试：解析语法、生成文档、组结构、文字与调整层。
-
-///|
 fn build_from(text : String) -> Bytes {
   let spec = @build.parse_spec(text).unwrap()
   @build.build_document(spec).unwrap()

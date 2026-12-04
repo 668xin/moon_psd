@@ -1,7 +1,5 @@
 ///|
 /// 校验与差分测试：最小合法文件 + 三类典型损坏 + 结构差分。
-
-///|
 fn minimal(width : Int32, image : Bytes) -> Bytes {
   let w = @io.Writer::new()
   w.write_bytes(

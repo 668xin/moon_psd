@@ -1,7 +1,5 @@
 ///|
 /// 描述符解析测试：手工拼一段包含文本、浮点、整数、嵌套、列表与字节块的数据。
-
-///|
 fn compact_key(w : @io.Writer, key : String) -> Unit {
   w.write_u32_be(0L)
   w.write_bytes(@io.string_to_latin1(key))

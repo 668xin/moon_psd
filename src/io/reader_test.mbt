@@ -1,7 +1,5 @@
 ///|
 /// `io` 包单元测试：大端整数读取、有符号转换、对齐、边界检查。
-
-///|
 test "read_u8_basic" {
   let r = @io.Reader::new(b"\x00\x7F\xFF")
   inspect(r.read_u8_int() == Some(0), content="true")

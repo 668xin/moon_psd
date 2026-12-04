@@ -1,7 +1,5 @@
 ///|
 /// 色彩空间转换测试：灰度与 CMYK 手算钉值，Lab 用标准参考值并做往返校验。
-
-///|
 fn close(actual : Double, expected : Double) -> Unit {
   let diff = actual - expected
   let magnitude = if diff < 0.0 { -diff } else { diff }

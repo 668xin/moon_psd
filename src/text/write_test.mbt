@@ -1,7 +1,5 @@
 ///|
 /// EngineData 与 TySh 的构造测试。
-
-///|
 test "text/engine_roundtrip" {
   let engine = @text.build_text_engine("Hello", "Arial", 12.5, 1.0, 0.5, 0.25)
   let parsed = @text.EngineData::parse(engine.to_bytes()).unwrap()

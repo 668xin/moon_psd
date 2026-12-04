@@ -1,7 +1,5 @@
 ///|
 /// PNG 编码测试：签名、IHDR、IDAT 可解压、CRC 与非法输入。
-
-///|
 fn read_u32(data : Bytes, offset : Int32) -> Int32 {
   ((data[offset].to_int() & 0xFF) << 24) |
   ((data[offset + 1].to_int() & 0xFF) << 16) |

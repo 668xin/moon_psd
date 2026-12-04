@@ -1,7 +1,5 @@
 ///|
 /// 描述符序列化测试：与解析器互为反方向。
-
-///|
 test "descriptor/write_roundtrip" {
   let d = @descriptor.Descriptor::new("null")
   d.put_text("Txt ", "hello")

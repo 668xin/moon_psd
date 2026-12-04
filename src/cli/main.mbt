@@ -153,19 +153,9 @@ fn cmd_info(path : String, json : Bool) -> Unit {
   println("")
   println("文件      \{path}")
   println("大小      \{data.length()} 字节")
-  let layout = match @header.SectionLayout::parse(data) {
-    Err(e) => {
-      println("解析失败  \{e}")
-      return
-    }
-    Ok(l) => l
-  }
-  let header = match @header.FileHeader::parse(data) {
-    Err(e) => {
-      println("文件头解析失败  \{e}")
-      return
-    }
-    Ok(h) => h
+  let (header, layout) = match load_header_layout(path, data, false) {
+    Some(v) => v
+    None => return
   }
   println(
     "格式      \{if header.is_psb() { "PSB (版本 2)" } else { "PSD (版本 1)" }}",
@@ -237,36 +227,15 @@ fn cmd_layers(path : String, show_tags : Bool, json : Bool) -> Unit {
   println("moon_psd layers")
   println("")
   println("文件      \{path}")
-  let layout = match @header.SectionLayout::parse(data) {
-    Err(e) => {
-      println("解析失败  \{e}")
-      return
-    }
-    Ok(l) => l
+  let doc = match load_document(path, data, false) {
+    Some(v) => v
+    None => return
   }
-  let header = match @header.FileHeader::parse(data) {
-    Err(e) => {
-      println("文件头解析失败  \{e}")
-      return
-    }
-    Ok(h) => h
-  }
+  let header = doc.header
   println("格式      \{if header.is_psb() { "PSB" } else { "PSD" }}")
   println("画布      \{header.width} × \{header.height}")
   println("")
-  let section = layout.layer_and_mask.slice(data)
-  let info = match
-    @layer.LayerAndMask::parse(
-      section,
-      header.is_psb(),
-      layout.layer_and_mask.offset,
-    ) {
-    Err(e) => {
-      println("图层解析失败  \{e}")
-      return
-    }
-    Ok(v) => v
-  }
+  let info = doc.layer_and_mask
   println("图层记录    \{info.layer_count()} 条（含组标记）")
   println(
     "图层来源    \{if info.is_from_layer_tag() { "Lr16/Lr32 附加信息块" } else { "Layer Info 分区" }}",
@@ -323,33 +292,12 @@ fn cmd_channels(path : String, json : Bool) -> Unit {
   println("moon_psd channels")
   println("")
   println("文件      \{path}")
-  let layout = match @header.SectionLayout::parse(data) {
-    Err(e) => {
-      println("解析失败  \{e}")
-      return
-    }
-    Ok(l) => l
+  let doc = match load_document(path, data, false) {
+    Some(v) => v
+    None => return
   }
-  let header = match @header.FileHeader::parse(data) {
-    Err(e) => {
-      println("文件头解析失败  \{e}")
-      return
-    }
-    Ok(h) => h
-  }
-  let section = layout.layer_and_mask.slice(data)
-  let info = match
-    @layer.LayerAndMask::parse(
-      section,
-      header.is_psb(),
-      layout.layer_and_mask.offset,
-    ) {
-    Err(e) => {
-      println("图层解析失败  \{e}")
-      return
-    }
-    Ok(v) => v
-  }
+  let header = doc.header
+  let info = doc.layer_and_mask
   println("格式      \{if header.is_psb() { "PSB" } else { "PSD" }}")
   println("画布      \{header.width} × \{header.height}")
   println("位深      \{header.depth}")
@@ -707,23 +655,9 @@ fn cmd_diff(left_path : String, right_path : String, json : Bool) -> Unit {
 ///|
 /// `info --json`：头部、分区、资源清单的机器可读版本。
 fn print_info_json(path : String, data : Bytes) -> Unit {
-  let header = match @header.FileHeader::parse(data) {
-    Err(e) => {
-      println(
-        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
-      )
-      return
-    }
-    Ok(v) => v
-  }
-  let layout = match @header.SectionLayout::parse(data) {
-    Err(e) => {
-      println(
-        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
-      )
-      return
-    }
-    Ok(v) => v
+  let (header, layout) = match load_header_layout(path, data, true) {
+    Some(v) => v
+    None => return
   }
   let out = StringBuilder()
   out.write_string("{\"file\":\"\{json_escape(path)}\",")
@@ -778,38 +712,12 @@ fn is_group_record(record : @layer.LayerRecord) -> Bool {
 ///|
 /// `layers --json`：图层记录清单。
 fn print_layers_json(path : String, data : Bytes, show_tags : Bool) -> Unit {
-  let header = match @header.FileHeader::parse(data) {
-    Err(e) => {
-      println(
-        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
-      )
-      return
-    }
-    Ok(v) => v
+  let doc = match load_document(path, data, true) {
+    Some(v) => v
+    None => return
   }
-  let layout = match @header.SectionLayout::parse(data) {
-    Err(e) => {
-      println(
-        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
-      )
-      return
-    }
-    Ok(v) => v
-  }
-  let lam = match
-    @layer.LayerAndMask::parse(
-      layout.layer_and_mask.slice(data),
-      header.is_psb(),
-      layout.layer_and_mask.offset,
-    ) {
-    Err(e) => {
-      println(
-        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
-      )
-      return
-    }
-    Ok(v) => v
-  }
+  let header = doc.header
+  let lam = doc.layer_and_mask
   let info = lam.layer_info()
   let tree = @layer.LayerTree::build(info.layers())
   let out = StringBuilder()
@@ -875,38 +783,12 @@ fn print_layers_json(path : String, data : Bytes, show_tags : Bool) -> Unit {
 ///|
 /// `channels --json`：逐层逐通道的解码统计。
 fn print_channels_json(path : String, data : Bytes) -> Unit {
-  let header = match @header.FileHeader::parse(data) {
-    Err(e) => {
-      println(
-        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
-      )
-      return
-    }
-    Ok(v) => v
+  let doc = match load_document(path, data, true) {
+    Some(v) => v
+    None => return
   }
-  let layout = match @header.SectionLayout::parse(data) {
-    Err(e) => {
-      println(
-        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
-      )
-      return
-    }
-    Ok(v) => v
-  }
-  let lam = match
-    @layer.LayerAndMask::parse(
-      layout.layer_and_mask.slice(data),
-      header.is_psb(),
-      layout.layer_and_mask.offset,
-    ) {
-    Err(e) => {
-      println(
-        "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape("\{e}")}\"}",
-      )
-      return
-    }
-    Ok(v) => v
-  }
+  let header = doc.header
+  let lam = doc.layer_and_mask
   let out = StringBuilder()
   out.write_string("{\"file\":\"\{json_escape(path)}\",")
   out.write_string(
@@ -1022,32 +904,12 @@ fn cmd_dump(
     Some(v) => v
   }
   let data = read_file(path)
-  let header = match @header.FileHeader::parse(data) {
-    Err(e) => {
-      println("文件头解析失败  \{e}")
-      return
-    }
-    Ok(v) => v
+  let doc = match load_document(path, data, false) {
+    Some(v) => v
+    None => return
   }
-  let layout = match @header.SectionLayout::parse(data) {
-    Err(e) => {
-      println("解析失败  \{e}")
-      return
-    }
-    Ok(v) => v
-  }
-  let lam = match
-    @layer.LayerAndMask::parse(
-      layout.layer_and_mask.slice(data),
-      header.is_psb(),
-      layout.layer_and_mask.offset,
-    ) {
-    Err(e) => {
-      println("图层解析失败  \{e}")
-      return
-    }
-    Ok(v) => v
-  }
+  let header = doc.header
+  let lam = doc.layer_and_mask
   let records = lam.layer_info().layers()
   if index < 0 || index >= records.length() {
     println(
@@ -1187,6 +1049,79 @@ fn json_escape(value : String) -> String {
     }
   }
   out.to_string()
+}
+
+///|
+/// 已解析的文档骨架。
+struct DocumentParts {
+  header : @header.FileHeader
+  layer_and_mask : @layer.LayerAndMask
+}
+
+///|
+/// 输出带文件名的 JSON 错误对象。
+fn json_error(path : String, message : String) -> Unit {
+  println(
+    "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape(message)}\"}",
+  )
+}
+
+///|
+/// 解析文件头与四分区布局；失败时按文本或 JSON 输出并返回 `None`。
+fn load_header_layout(
+  path : String,
+  data : Bytes,
+  json : Bool,
+) -> (@header.FileHeader, @header.SectionLayout)? {
+  let header = match @header.FileHeader::parse(data) {
+    Err(e) => {
+      if json {
+        json_error(path, "\{e}")
+      } else {
+        println("文件头解析失败  \{e}")
+      }
+      return None
+    }
+    Ok(v) => v
+  }
+  let layout = match @header.SectionLayout::parse(data) {
+    Err(e) => {
+      if json {
+        json_error(path, "\{e}")
+      } else {
+        println("解析失败  \{e}")
+      }
+      return None
+    }
+    Ok(v) => v
+  }
+  Some((header, layout))
+}
+
+///|
+/// 解析文件头、四分区与 Layer and Mask；失败时按文本或 JSON 输出并返回 `None`。
+fn load_document(path : String, data : Bytes, json : Bool) -> DocumentParts? {
+  let (header, layout) = match load_header_layout(path, data, json) {
+    Some(v) => v
+    None => return None
+  }
+  let layer_and_mask = match
+    @layer.LayerAndMask::parse(
+      layout.layer_and_mask.slice(data),
+      header.is_psb(),
+      layout.layer_and_mask.offset,
+    ) {
+    Err(e) => {
+      if json {
+        json_error(path, "\{e}")
+      } else {
+        println("图层解析失败  \{e}")
+      }
+      return None
+    }
+    Ok(v) => v
+  }
+  Some({ header, layer_and_mask, })
 }
 
 ///|

@@ -1,7 +1,5 @@
 ///|
 /// 往返校验测试：自建文档、JSON 输出、损坏输入。
-
-///|
 fn sample_document() -> Bytes {
   let rgba = b"\xff\x00\x00\xff\x00\xff\x00\x80\x00\x00\xff\xff\xff\xff\xff\x00"
   let layer = @writer.LayerSpec::new("Layer 1", 0, 0, 2, 2)

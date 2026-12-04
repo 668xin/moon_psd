@@ -1,7 +1,5 @@
 ///|
 /// 矢量路径测试：一条两节点的闭合子路径，坐标为 8.24 定点。
-
-///|
 test "vector/vmsk" {
   let w = @io.Writer::new()
   w.write_u32_be(3L)
