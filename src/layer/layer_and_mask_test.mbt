@@ -146,3 +146,19 @@ test "empty_section" {
   inspect(lam.global_mask().is_present(), content="false")
   inspect(lam.additional_blocks().count(), content="0")
 }
+
+///|
+/// 合并透明信息：`Mtrn` 块或负图层计数都能识别。
+test "merged_transparency_detection" {
+  let data = lam_bytes(layer_info([], 0, b"", false), b"", false, [
+    tagged_data("Mtrn", b"\x01", false),
+  ])
+  let lam = parse_lam(data)
+  assert_eq(lam.merged_transparency_tag(), Some("Mtrn"))
+  assert_true(lam.has_merged_transparency())
+  let plain = parse_lam(
+    lam_bytes(layer_info([], 0, b"", false), b"", false, []),
+  )
+  assert_eq(plain.merged_transparency_tag(), None)
+  assert_false(plain.has_merged_transparency())
+}

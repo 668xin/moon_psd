@@ -406,6 +406,10 @@ pub let tag_type_tool : String = "TySh"
 pub let tag_section_divider_nested : String = "lsdk"
 
 ///|
+/// 附加信息块 tag：图层效果参数（描述符，不参与渲染）。
+pub let tag_layer_effects : String = "lfx2"
+
+///|
 /// 附加信息块 tag：8 位文档的合并透明数据。
 pub let tag_merged_transparency : String = "Mtrn"
 

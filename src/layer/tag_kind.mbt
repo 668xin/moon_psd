@@ -33,6 +33,8 @@ pub(all) enum TagKind {
   VectorStroke
   /// `TySh`：文字图层引擎数据。
   TypeTool
+  /// `lfx2`：图层效果参数。
+  LayerEffects
   /// `Lr16`：16 位文档的图层信息。
   Layer16
   /// `Lr32`：32 位文档的图层信息。
@@ -59,6 +61,7 @@ pub fn TagKind::from_key(key : String) -> TagKind {
     "vmsk" => VectorMask
     "vscg" => VectorStroke
     "TySh" => TypeTool
+    "lfx2" => LayerEffects
     "Lr16" => Layer16
     "Lr32" => Layer32
     _ => Unknown
@@ -83,6 +86,7 @@ pub fn TagKind::tag(self : TagKind) -> String {
     VectorMask => @spec.tag_vector_mask
     VectorStroke => @spec.tag_vector_stroke
     TypeTool => @spec.tag_type_tool
+    LayerEffects => @spec.tag_layer_effects
     Layer16 => @spec.tag_layer_16
     Layer32 => @spec.tag_layer_32
     Unknown => ""
@@ -107,6 +111,7 @@ pub fn TagKind::label(self : TagKind) -> String {
     VectorMask => "vector mask"
     VectorStroke => "vector stroke"
     TypeTool => "type tool"
+    LayerEffects => "layer effects"
     Layer16 => "16-bit layer info"
     Layer32 => "32-bit layer info"
     Unknown => "unknown"
@@ -123,6 +128,19 @@ pub impl Show for TagKind with fn output(self, logger) {
 /// 该块的语义分类。
 pub fn TaggedBlock::kind(self : TaggedBlock) -> TagKind {
   TagKind::from_key(self.key)
+}
+
+///|
+/// `lfx2`：图层效果参数。只解析描述符，不渲染效果。
+///
+/// 非 `lfx2` 块返回 `None`；描述符损坏时返回 `Some(Err(_))`。
+pub fn TaggedBlock::effects(
+  self : TaggedBlock,
+) -> Result[@descriptor.DescriptorBlock, @error.PsdError]? {
+  if self.key() != @spec.tag_layer_effects {
+    return None
+  }
+  Some(@descriptor.DescriptorBlock::parse(self.data))
 }
 
 ///|
@@ -273,6 +291,7 @@ fn tag_summary(block : TaggedBlock) -> String {
     VectorMask => "vmsk (\{block.data.length()} byte(s))"
     VectorStroke => "vscg (\{block.data.length()} byte(s))"
     TypeTool => "TySh (\{block.data.length()} byte(s))"
+    LayerEffects => "lfx2 (\{block.data.length()} byte(s))"
     Layer16 => "Lr16 (\{block.data.length()} byte(s))"
     Layer32 => "Lr32 (\{block.data.length()} byte(s))"
     Unknown => "\{block.key} (\{block.data.length()} byte(s))"

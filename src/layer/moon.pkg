@@ -2,4 +2,5 @@ import {
   "668xin/moon_psd/src/spec",
   "668xin/moon_psd/src/io",
   "668xin/moon_psd/src/error",
+  "668xin/moon_psd/src/descriptor",
 }

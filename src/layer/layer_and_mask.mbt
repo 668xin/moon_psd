@@ -152,6 +152,32 @@ pub fn LayerAndMask::layer_count(self : LayerAndMask) -> Int32 {
 }
 
 ///|
+/// 合并透明数据块的 tag（`Mtrn` / `Mt16` / `Mt32`），没有则返回 `None`。
+pub fn LayerAndMask::merged_transparency_tag(self : LayerAndMask) -> String? {
+  let keys : Array[String] = [
+    @spec.tag_merged_transparency, @spec.tag_merged_transparency_16, @spec.tag_merged_transparency_32,
+  ]
+  for key in keys {
+    if self.additional_blocks.has(key) {
+      return Some(key)
+    }
+  }
+  None
+}
+
+///|
+/// 是否携带合并透明信息：负图层计数，或存在 `Mtrn` / `Mt16` / `Mt32` 块。
+pub fn LayerAndMask::has_merged_transparency(self : LayerAndMask) -> Bool {
+  if self.layer_info.has_transparency_merged() {
+    return true
+  }
+  match self.merged_transparency_tag() {
+    Some(_) => true
+    None => false
+  }
+}
+
+///|
 /// 手写 Show。
 pub impl Show for LayerAndMask with fn output(self, logger) {
   let source = if self.from_layer_tag { ", from Lr16/Lr32" } else { "" }

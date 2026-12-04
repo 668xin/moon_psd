@@ -204,6 +204,31 @@ test "tag_describe_new_kinds" {
 }
 
 ///|
+/// `lfx2` 作为描述符块解析：能读到类名与参数，但不渲染效果。
+test "layer_effects_descriptor" {
+  let effects = @descriptor.Descriptor::new("Lefx")
+  effects.put_bool("masterFXSwitch", true)
+  let payload = @descriptor.DescriptorBlock::to_bytes(16, effects)
+  let block = first_block(tagged_data("lfx2", payload, false))
+  assert_eq(block.kind(), @layer.TagKind::LayerEffects)
+  match block.effects() {
+    Some(Ok(parsed)) => {
+      assert_eq(parsed.version(), 16)
+      assert_eq(parsed.descriptor().class_id(), "Lefx")
+      match parsed.descriptor().get("masterFXSwitch") {
+        Some(_) => ()
+        None => abort("缺少 masterFXSwitch")
+      }
+    }
+    _ => abort("lfx2 应能解析为描述符块")
+  }
+  assert_true(
+    first_block(tagged_data("luni", unicode_bytes("x"), false)).effects()
+    is None,
+  )
+}
+
+///|
 /// 负数按有符号读取，不能变成 40 多亿。
 test "tag_as_i32_negative" {
   inspect(

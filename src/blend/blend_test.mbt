@@ -48,6 +48,7 @@ test "blend/separable_formulas" {
     (@spec.BlendMode::ColorBurn, 0.75, 0.5, 0.5),
     (@spec.BlendMode::LinearBurn, 0.5, 0.25, 0.0),
     (@spec.BlendMode::LinearBurn, 0.5, 0.75, 0.25),
+    (@spec.BlendMode::LinearBurn, 0.25, 0.75, 0.0),
     (@spec.BlendMode::ColorDodge, 0.5, 1.0, 1.0),
     (@spec.BlendMode::ColorDodge, 0.25, 0.5, 0.5),
     (@spec.BlendMode::LinearDodge, 0.2, 0.3, 0.5),
