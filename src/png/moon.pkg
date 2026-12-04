@@ -1,6 +1,6 @@
 import {
-  "aoliaoxiaoxin/moon_psd/src/io",
-  "aoliaoxiaoxin/moon_psd/src/error",
+  "668xin/moon_psd/src/io",
+  "668xin/moon_psd/src/error",
   "moonbitlang/core/compress/zlib",
 }
 

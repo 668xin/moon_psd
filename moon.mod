@@ -11,7 +11,7 @@
 // 注意：不要设置 MOON_CORE_OVERRIDE。1.0 RC 会从 ~/.moon/lib/core 自动发现核心库，
 // 残留旧值（指向 registry 里 0.1.20260714）会让编译器报 10 个错误。
 
-name = "aoliaoxiaoxin/moon_psd"
+name = "668xin/moon_psd"
 
 version = "0.1.0"
 

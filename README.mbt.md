@@ -4,6 +4,12 @@ PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang
 
 仓库：[GitHub](https://github.com/668xin/moon_psd) · [Gitee](https://gitee.com/aoliaoxiaoxin/moon_psd)
 
+## 安装
+
+```bash
+moon add 668xin/moon_psd
+```
+
 > 状态：**S0–S8 已完成**。文件头、四分区、色彩模式数据、图像资源块、
 > 图层记录与图层树、蒙版结构与附加信息块已可解析，Raw / RLE / ZIP / ZIP+预测
 > 四种通道压缩与 1/8/16/32 位深已可解码；图层蒙版（含 `-3` 真实蒙版）、27 种混合模式

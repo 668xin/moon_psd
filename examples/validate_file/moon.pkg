@@ -1,6 +1,6 @@
 import {
   "moonbitlang/core/env",
-  "aoliaoxiaoxin/moon_psd/src/validate",
+  "668xin/moon_psd/src/validate",
 }
 
 pkgtype(kind: "executable")

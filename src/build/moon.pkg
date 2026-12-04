@@ -1,15 +1,15 @@
 import {
-  "aoliaoxiaoxin/moon_psd/src/io",
-  "aoliaoxiaoxin/moon_psd/src/error",
-  "aoliaoxiaoxin/moon_psd/src/spec",
-  "aoliaoxiaoxin/moon_psd/src/header",
-  "aoliaoxiaoxin/moon_psd/src/channel",
-  "aoliaoxiaoxin/moon_psd/src/writer",
+  "668xin/moon_psd/src/io",
+  "668xin/moon_psd/src/error",
+  "668xin/moon_psd/src/spec",
+  "668xin/moon_psd/src/header",
+  "668xin/moon_psd/src/channel",
+  "668xin/moon_psd/src/writer",
 }
 
 import {
-  "aoliaoxiaoxin/moon_psd/src/layer",
-  "aoliaoxiaoxin/moon_psd/src/text",
-  "aoliaoxiaoxin/moon_psd/src/descriptor",
-  "aoliaoxiaoxin/moon_psd/src/validate",
+  "668xin/moon_psd/src/layer",
+  "668xin/moon_psd/src/text",
+  "668xin/moon_psd/src/descriptor",
+  "668xin/moon_psd/src/validate",
 } for "test"
