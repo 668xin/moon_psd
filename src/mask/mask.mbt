@@ -1,8 +1,9 @@
 ///|
 /// 图层蒙版的像素化结果。
 ///
-/// 蒙版通道（`-2` 用户蒙版 / `-3` 真实用户蒙版）的尺寸取**蒙版矩形**，
-/// 不是图层矩形；按图层矩形解码会读错行长度。
+/// 蒙版通道（`-2` 用户蒙版 / `-3` 真实用户蒙版）的尺寸取各自的蒙版矩形：
+/// `-2` 用用户矩形，`-3` 用真实矩形；按图层矩形解码会读错行长度。
+/// 只有真实标志的 `parameters_applied` 置位时才使用 `-3`，否则用 `-2`。
 ///
 /// 取值语义：样本按位深归一化到 [0, 1]，1 表示完全显示；反相取 `1 - value`；
 /// 停用时恒为 1；矩形为空或只有蒙版头时一律取默认颜色（0 或 255）。
@@ -122,21 +123,17 @@ pub fn MaskPixels::coverage_mean(self : MaskPixels) -> Double {
 }
 
 ///|
-/// 从图层记录里找出蒙版通道。
-///
-/// 规范里 `-3` 是「真实用户蒙版」（用户蒙版与矢量蒙版同时存在时才会出现），
-/// 因此优先用它；没有 `-3` 时回退到 `-2`。
-fn find_mask_channel(record : @layer.LayerRecord) -> @layer.LayerChannel? {
-  let mut fallback : @layer.LayerChannel? = None
+/// 从图层记录里找出指定 ID 的蒙版通道。
+fn find_mask_channel(
+  record : @layer.LayerRecord,
+  id : Int32,
+) -> @layer.LayerChannel? {
   for channel in record.channels() {
-    if channel.id() == @spec.channel_id_real_mask {
+    if channel.id() == id {
       return Some(channel)
     }
-    if channel.id() == @spec.channel_id_user_mask {
-      fallback = Some(channel)
-    }
   }
-  fallback
+  None
 }
 
 ///|
@@ -160,24 +157,47 @@ pub fn decode_mask(
   }
   let inverted = mask.is_inverted()
   let disabled = mask.is_disabled()
-  let default_color = if mask.default_color() == 0 { 0.0 } else { 1.0 }
-  let rect = mask.rect()
-  let channel = match find_mask_channel(record) {
+  // 只有真实标志的 parameters_applied 置位时才使用 -3 与真实矩形；
+  // 否则一律使用 -2 用户蒙版及其矩形。
+  let use_real = mask.uses_real_mask()
+  let rect = if use_real {
+    match mask.real_rect() {
+      Some(real) => real
+      None => mask.rect()
+    }
+  } else {
+    mask.rect()
+  }
+  let default_color = if use_real {
+    match mask.real_default_color() {
+      Some(value) => value
+      None => mask.default_color()
+    }
+  } else {
+    mask.default_color()
+  }
+  let default_value = if default_color == 0 { 0.0 } else { 1.0 }
+  let target_id = if use_real {
+    @spec.channel_id_real_mask
+  } else {
+    @spec.channel_id_user_mask
+  }
+  let channel = match find_mask_channel(record, target_id) {
     None =>
       return Ok(
-        Some(MaskPixels::new(rect, None, inverted, disabled, default_color)),
+        Some(MaskPixels::new(rect, None, inverted, disabled, default_value)),
       )
     Some(c) => c
   }
   if rect.is_empty() {
     return Ok(
-      Some(MaskPixels::new(rect, None, inverted, disabled, default_color)),
+      Some(MaskPixels::new(rect, None, inverted, disabled, default_value)),
     )
   }
   let raw = match info.channel_data(channel) {
     None =>
       return Ok(
-        Some(MaskPixels::new(rect, None, inverted, disabled, default_color)),
+        Some(MaskPixels::new(rect, None, inverted, disabled, default_value)),
       )
     Some(b) => b
   }
@@ -194,7 +214,7 @@ pub fn decode_mask(
   }
   Ok(
     Some(
-      MaskPixels::new(rect, Some(decoded), inverted, disabled, default_color),
+      MaskPixels::new(rect, Some(decoded), inverted, disabled, default_value),
     ),
   )
 }

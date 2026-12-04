@@ -536,7 +536,8 @@ fn check_layers(
       // 空图层会用负尺寸占位（如 0×-1），通道里只有 2 字节压缩方式。
       let mut has_pixels = false
       for channel in record.channels() {
-        if channel.data_length() > 2 {
+        // 负 ID 是透明/蒙版通道，不算图层像素。
+        if channel.id() >= 0 && channel.data_length() > 2 {
           has_pixels = true
         }
       }
@@ -555,7 +556,8 @@ fn check_layers(
     } else if rect.width() == 0 || rect.height() == 0 {
       let mut has_pixels = false
       for channel in record.channels() {
-        if channel.data_length() > 2 {
+        // 负 ID 是透明/蒙版通道，不算图层像素。
+        if channel.id() >= 0 && channel.data_length() > 2 {
           has_pixels = true
         }
       }

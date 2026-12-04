@@ -1,9 +1,9 @@
 ///|
 /// ZIP 预测（compression = 3）的按行 delta。
 ///
-/// 预测只跨行内左邻：每一行第一个样本保持原值，其余样本存的是
-/// 「当前值 − 左邻值」。还原时必须逐行、按样本位宽做模加，
-/// 不能把 16/32 位样本拆成独立字节相加——那样会丢掉字节间进位。
+/// 8/16 位按样本做模加；32 位不是按 4 字节整数累加——它的每行先拆成
+/// 4 个 `w` 字节平面（plane0..plane3 依次存放所有样本的同一字节），
+/// 整行 `4 × w` 字节逐字节模 256 累加，最后才解交织回交错样本。
 
 ///|
 /// 读大端 16 位。
@@ -16,24 +16,6 @@ fn read_u16_at(arr : Array[Byte], index : Int32) -> Int32 {
 fn write_u16_at(arr : Array[Byte], index : Int32, value : Int32) -> Unit {
   arr[index] = ((value >> 8) & 0xFF).to_byte()
   arr[index + 1] = (value & 0xFF).to_byte()
-}
-
-///|
-/// 读大端 32 位。
-fn read_u32_at(arr : Array[Byte], index : Int32) -> Int64 {
-  ((arr[index].to_int() & 0xFF).to_int64() << 24) |
-  ((arr[index + 1].to_int() & 0xFF).to_int64() << 16) |
-  ((arr[index + 2].to_int() & 0xFF).to_int64() << 8) |
-  (arr[index + 3].to_int() & 0xFF).to_int64()
-}
-
-///|
-/// 写大端 32 位。
-fn write_u32_at(arr : Array[Byte], index : Int32, value : Int64) -> Unit {
-  arr[index] = ((value >> 24) & 0xFFL).to_int().to_byte()
-  arr[index + 1] = ((value >> 16) & 0xFFL).to_int().to_byte()
-  arr[index + 2] = ((value >> 8) & 0xFFL).to_int().to_byte()
-  arr[index + 3] = (value & 0xFFL).to_int().to_byte()
 }
 
 ///|
@@ -75,12 +57,22 @@ fn undo_prediction(
         }
       }
       @spec.Depth::Bit32 => {
+        // 存储顺序是 4 个平面，整行逐字节累加后再解交织。
+        let plane : Array[Byte] = []
+        let mut previous = arr[start]
+        plane.push(previous)
         let mut i = 1
-        while i < width {
-          let index = start + i * 4
-          let sum = read_u32_at(arr, index) + read_u32_at(arr, index - 4)
-          write_u32_at(arr, index, sum & 0xFFFFFFFFL)
+        while i < row {
+          let index = start + i
+          let sum = (arr[index].to_int() & 0xFF) + (previous.to_int() & 0xFF)
+          previous = (sum & 0xFF).to_byte()
+          plane.push(previous)
           i = i + 1
+        }
+        for col in 0..<width {
+          for p in 0..<4 {
+            arr[start + col * 4 + p] = plane[p * width + col]
+          }
         }
       }
     }
@@ -130,13 +122,19 @@ fn apply_prediction(
         }
       }
       @spec.Depth::Bit32 => {
-        let mut previous = read_u32_at(arr, start)
+        // 先把交错样本拆成 4 个平面，再整行逐字节做 delta。
+        let plane : Array[Byte] = []
+        for p in 0..<4 {
+          for col in 0..<width {
+            plane.push(arr[start + col * 4 + p])
+          }
+        }
+        arr[start] = plane[0]
         let mut i = 1
-        while i < width {
-          let index = start + i * 4
-          let current = read_u32_at(arr, index)
-          write_u32_at(arr, index, (current - previous) & 0xFFFFFFFFL)
-          previous = current
+        while i < row {
+          let current = plane[i].to_int() & 0xFF
+          let previous = plane[i - 1].to_int() & 0xFF
+          arr[start + i] = ((current - previous) & 0xFF).to_byte()
           i = i + 1
         }
       }

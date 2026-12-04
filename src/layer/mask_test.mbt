@@ -110,6 +110,10 @@ test "real_mask_rect" {
     u32_bytes(4),
   ])
   let mask = expect_mask(mask_bytes(10, 20, 30, 40, 0, 0, real))
+  inspect(mask.real_flags() == Some(0x02), content="true")
+  inspect(mask.real_default_color() == Some(255), content="true")
+  // 真实标志没有 parameters_applied（bit 4），仍应使用 -2 用户蒙版。
+  inspect(mask.uses_real_mask(), content="false")
   match mask.real_rect() {
     None => abort("expected a real mask rect")
     Some(rect) => {
@@ -120,6 +124,29 @@ test "real_mask_rect" {
     }
   }
   inspect(mask.trailing().length(), content="0")
+}
+
+///|
+/// 真实标志的 bit 4 置位时才切换到 `-3` 真实蒙版。
+test "real_mask_parameters_applied" {
+  let real = concat([
+    byte(0x10),
+    byte(255),
+    u32_bytes(1),
+    u32_bytes(2),
+    u32_bytes(3),
+    u32_bytes(4),
+  ])
+  let mask = expect_mask(mask_bytes(0, 0, 1, 1, 0, 0, real))
+  inspect(mask.uses_real_mask(), content="true")
+}
+
+///|
+/// 没有真实蒙版头时永远不使用真实蒙版。
+test "no_real_header_uses_user_mask" {
+  let mask = expect_mask(mask_bytes(0, 0, 1, 1, 0, 0x10, byte(0)))
+  inspect(is_none(mask.real_flags()), content="true")
+  inspect(mask.uses_real_mask(), content="false")
 }
 
 ///|

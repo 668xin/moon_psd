@@ -396,16 +396,19 @@ test "zip_prediction_roundtrip_bit16" {
 }
 
 ///|
-/// 32 位浮点预测按 32 位整数位型做 delta。
+/// 32 位预测按行拆成 4 个字节平面整行逐字节 delta，而不是按 4 字节整数累加。
 test "zip_prediction_roundtrip_bit32" {
-  let raw = concat([u32(0x3F800000), u32(0x3FC00000), u32(0x00000000)])
-  let encoded = @channel.encode_zip(raw, 3, 1, @spec.Depth::Bit32, true)
+  let row = concat([u32(0x3F800000), u32(0x3FC00000), u32(0x00000000)])
+  let raw = concat([row, row])
+  let encoded = @channel.encode_zip(raw, 3, 2, @spec.Depth::Bit32, true)
   let payload = @zlib.decompress(encoded[2:]) catch {
     e => abort("zlib decode failed: \{e}")
   }
-  let expected = concat([u32(0x3F800000), u32(0x00400000), u32(0xC0400000)])
-  inspect(payload == expected, content="true")
-  let decoded = expect_ok(encoded, 3, 1, @spec.Depth::Bit32, false)
+  // 每行 12 字节平面序列：3F 3F 00 | 80 C0 00 | 00 00 00 | 00 00 00，
+  // 逐字节 delta 后为 3F 00 C1 80 40 40 00 00 00 00 00 00；行间独立。
+  let encoded_row = b"\x3F\x00\xC1\x80\x40\x40\x00\x00\x00\x00\x00\x00"
+  inspect(payload == concat([encoded_row, encoded_row]), content="true")
+  let decoded = expect_ok(encoded, 3, 2, @spec.Depth::Bit32, false)
   inspect(decoded.bytes() == raw, content="true")
 }
 

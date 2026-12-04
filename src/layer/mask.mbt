@@ -20,6 +20,8 @@ pub struct LayerMask {
   default_color : Int32
   flags : Int32
   real_rect : LayerRect?
+  real_flags : Int32?
+  real_default_color : Int32?
   parameters : Int32?
   trailing : Bytes
 }
@@ -54,9 +56,12 @@ fn parse_mask(data : Bytes, has_real_channel : Bool?) -> LayerMask? {
     None => data.length() >= 36
   }
   let mut real_rect : LayerRect? = None
+  let mut real_flags : Int32? = None
+  let mut real_default_color : Int32? = None
   if read_real && cur.remaining() >= 18 {
-    // 跳过真实标志与真实背景，只保留真实矩形。
-    let _ = cur.read_bytes(2)
+    // 真实标志与真实背景色各 1 字节，随后才是真实矩形。
+    real_flags = cur.read_u8_int()
+    real_default_color = cur.read_u8_int()
     real_rect = parse_rect(cur)
   }
   let mut parameters : Int32? = None
@@ -86,6 +91,8 @@ fn parse_mask(data : Bytes, has_real_channel : Bool?) -> LayerMask? {
     default_color,
     flags,
     real_rect,
+    real_flags,
+    real_default_color,
     parameters,
     trailing: cur.rest(),
   })
@@ -143,6 +150,31 @@ pub fn LayerMask::has_parameters(self : LayerMask) -> Bool {
 /// 真实用户蒙版矩形。没有该块时返回 `None`。
 pub fn LayerMask::real_rect(self : LayerMask) -> LayerRect? {
   self.real_rect
+}
+
+///|
+/// 真实用户蒙版的标志位。没有该块时返回 `None`。
+pub fn LayerMask::real_flags(self : LayerMask) -> Int32? {
+  self.real_flags
+}
+
+///|
+/// 真实用户蒙版的默认颜色。没有该块时返回 `None`。
+pub fn LayerMask::real_default_color(self : LayerMask) -> Int32? {
+  self.real_default_color
+}
+
+///|
+/// 是否应使用 `-3` 真实用户蒙版。
+///
+/// 按规范，真实蒙版头存在还不够：只有真实标志的 `parameters_applied`
+/// （bit 4）置位时，`-3` 通道与真实矩形才有效；否则必须使用 `-2` 用户蒙版
+/// 及其矩形。实测语料里带 `-3` 通道的文件该位普遍为 0。
+pub fn LayerMask::uses_real_mask(self : LayerMask) -> Bool {
+  match self.real_flags {
+    Some(flags) => (flags & @spec.mask_flag_parameters_applied) != 0
+    None => false
+  }
 }
 
 ///|
