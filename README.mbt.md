@@ -10,7 +10,7 @@ PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang
 moon add 668xin/moon_psd
 ```
 
-已发布到 mooncakes.io：`668xin/moon_psd@0.1.5`。
+已发布到 mooncakes.io：`668xin/moon_psd@0.1.6`。
 
 > 状态：**S0–S8 已完成**。文件头、四分区、色彩模式数据、图像资源块、
 > 图层记录与图层树、蒙版结构与附加信息块已可解析，Raw / RLE / ZIP / ZIP+预测
