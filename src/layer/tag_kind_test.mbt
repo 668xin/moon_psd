@@ -208,7 +208,11 @@ test "tag_describe_new_kinds" {
 test "layer_effects_descriptor" {
   let effects = @descriptor.Descriptor::new("Lefx")
   effects.put_bool("masterFXSwitch", true)
-  let payload = @descriptor.DescriptorBlock::to_bytes(16, effects)
+  // 真实 lfx2 是 8 字节头：外层版本号 + 描述符版本号，再接描述符。
+  let payload = concat([
+    u32_bytes(0),
+    @descriptor.DescriptorBlock::to_bytes(16, effects),
+  ])
   let block = first_block(tagged_data("lfx2", payload, false))
   assert_eq(block.kind(), @layer.TagKind::LayerEffects)
   match block.effects() {

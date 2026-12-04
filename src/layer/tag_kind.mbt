@@ -133,6 +133,9 @@ pub fn TaggedBlock::kind(self : TaggedBlock) -> TagKind {
 ///|
 /// `lfx2`：图层效果参数。只解析描述符，不渲染效果。
 ///
+/// 数据布局是 8 字节头（外层版本号 u32 + 描述符版本号 u32）后接描述符，
+/// 与只有 4 字节版本号的 `TySh` 描述符块不同，需要先跳过外层版本号。
+///
 /// 非 `lfx2` 块返回 `None`；描述符损坏时返回 `Some(Err(_))`。
 pub fn TaggedBlock::effects(
   self : TaggedBlock,
@@ -140,7 +143,11 @@ pub fn TaggedBlock::effects(
   if self.key() != @spec.tag_layer_effects {
     return None
   }
-  Some(@descriptor.DescriptorBlock::parse(self.data))
+  let cur = @io.Reader::new(self.data)
+  if !cur.skip(4) {
+    return Some(Err(@error.PsdError::Malformed("lfx2: 缺少外层版本号")))
+  }
+  Some(@descriptor.DescriptorBlock::read(cur))
 }
 
 ///|
