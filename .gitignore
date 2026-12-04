@@ -32,3 +32,8 @@ tests/fixtures/
 
 # 日志
 *.log
+
+# 竞赛申报与内部过程材料（仅保留本地，不进入公开仓库）
+/项目申报书.md
+/开发计划书.md
+/ACCEPTANCE.md
