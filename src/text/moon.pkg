@@ -1,7 +1,7 @@
 import {
-  "aoliaoxiaoxin/moon_psd/src/io",
-  "aoliaoxiaoxin/moon_psd/src/error",
-  "aoliaoxiaoxin/moon_psd/src/descriptor",
-  "aoliaoxiaoxin/moon_psd/src/layer",
+  "668xin/moon_psd/src/io",
+  "668xin/moon_psd/src/error",
+  "668xin/moon_psd/src/descriptor",
+  "668xin/moon_psd/src/layer",
   "moonbitlang/core/encoding/utf16",
 }
