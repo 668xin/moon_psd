@@ -10,7 +10,7 @@ PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang
 moon add 668xin/moon_psd
 ```
 
-已发布到 mooncakes.io：`668xin/moon_psd@0.1.3`。
+已发布到 mooncakes.io：`668xin/moon_psd@0.1.4`。
 
 > 状态：**S0–S8 已完成**。文件头、四分区、色彩模式数据、图像资源块、
 > 图层记录与图层树、蒙版结构与附加信息块已可解析，Raw / RLE / ZIP / ZIP+预测
@@ -23,7 +23,7 @@ moon add 668xin/moon_psd
 > 像素级往返校验；
 > `info` / `layers` / `channels` / `check` / `diff` / `dump` / `build` / `roundtrip` / `rewrite` / `bench`
 > 已全部接入，均支持 `--json`。
-> 258 个测试，`check --deny-warn` 零警告；127 个 psd-tools 真实样本全部解析、
+> 259 个测试，`check --deny-warn` 零警告；127 个 psd-tools 真实样本全部解析、
 > 校验与往返通过，字段级对照无差异（见 [真实样本报告](docs/真实样本报告.md)）。
 
 ## 这是什么

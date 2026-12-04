@@ -70,3 +70,18 @@ test "colorspace/lab" {
     close(b, color.2)
   }
 }
+
+///|
+/// CMYK / Lab / 灰度两两互转（经 RGB 中转）的往返一致性。
+test "colorspace/chain" {
+  let (c, m, y, k) = @colorspace.gray_to_cmyk(0.5)
+  close(@colorspace.cmyk_to_gray(c, m, y, k), 0.5)
+  let (l, a, b) = @colorspace.gray_to_lab(0.5)
+  close(@colorspace.lab_to_gray(l, a, b), 0.5)
+  let (l, a, b) = @colorspace.cmyk_to_lab(0.2, 0.4, 0.6, 0.1)
+  let (c, m, y, k) = @colorspace.lab_to_cmyk(l, a, b)
+  close(
+    @colorspace.cmyk_to_gray(c, m, y, k),
+    @colorspace.cmyk_to_gray(0.2, 0.4, 0.6, 0.1),
+  )
+}

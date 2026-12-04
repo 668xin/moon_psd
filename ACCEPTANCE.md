@@ -15,8 +15,8 @@
 | 4 | README 目标/安装/用法/示例可复现 | 按 `README.mbt.md` 逐条执行 | ✅ 含真实输出示例与色彩/文本/矢量 API 用法 |
 | 5 | CI 覆盖检查、构建、测试 | `.github/workflows/ci.yml` | ✅ Ubuntu / Windows / macOS 三平台全绿 |
 | 6 | 至少一个可运行示例 | `moon run src/cli --target js -- info <file>` / `layers <file>` / `channels <file>` / `dump` / `build` / `roundtrip`；`examples/` 四个示例 | ✅ 127 个真实样本可用；四个示例见第十一节 |
-| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 258/258 通过（S8 末） |
-| 8 | 发布到 mooncakes.io | `moon publish` | ✅ 已发布 `668xin/moon_psd@0.1.3`；临时项目 `moon add` 后编译运行通过 |
+| 7 | 测试覆盖核心路径 | `moon test --target js` | ✅ 259/259 通过（S8 末） |
+| 8 | 发布到 mooncakes.io | `moon publish` | ✅ 已发布 `668xin/moon_psd@0.1.4`；临时项目 `moon add` 后编译运行通过 |
 | 9 | OSI 认可许可证 | `cat LICENSE` | ✅ MIT |
 
 ## 二、S0 完成判据
@@ -213,7 +213,7 @@ S8 前需要先执行压缩：合并重复的 `Result` 解包样板、把描述�
 | 项 | 命令 | 结果 |
 |---|---|---|
 | 编译零警告 | `moon check --target js --deny-warn` | ✅ 22 个 src 包 + 4 个示例包 |
-| 测试全绿 | `moon test --target js` | ✅ 258/258 |
+| 测试全绿 | `moon test --target js` | ✅ 259/259 |
 | 格式一致 | `moon fmt --check` | ✅ |
 | CLI 全覆盖 | `info` / `layers` / `channels` / `check` / `diff` / `dump` / `build` / `roundtrip` / `rewrite` / `bench` | ✅ 全部支持 `--json` |
 | 图层导出 PNG | `moon run src/cli --target js -- dump <file> <序号> out.png` | ✅ 200×150 RGBA PNG，IHDR / IDAT / IEND 与 CRC 正确 |

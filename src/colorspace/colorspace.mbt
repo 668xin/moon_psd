@@ -82,6 +82,57 @@ pub fn lab_to_rgb(
 }
 
 ///|
+/// CMYK → Lab（经 RGB 中转）。
+pub fn cmyk_to_lab(
+  c : Double,
+  m : Double,
+  y : Double,
+  k : Double,
+) -> (Double, Double, Double) {
+  let (r, g, b) = cmyk_to_rgb(c, m, y, k)
+  rgb_to_lab(r, g, b)
+}
+
+///|
+/// Lab → CMYK（经 RGB 中转）。
+pub fn lab_to_cmyk(
+  l : Double,
+  a : Double,
+  b : Double,
+) -> (Double, Double, Double, Double) {
+  let (r, g, b) = lab_to_rgb(l, a, b)
+  rgb_to_cmyk(r, g, b)
+}
+
+///|
+/// CMYK → 灰度。
+pub fn cmyk_to_gray(c : Double, m : Double, y : Double, k : Double) -> Double {
+  let (r, g, b) = cmyk_to_rgb(c, m, y, k)
+  rgb_to_gray(r, g, b)
+}
+
+///|
+/// 灰度 → CMYK。
+pub fn gray_to_cmyk(gray : Double) -> (Double, Double, Double, Double) {
+  let (r, g, b) = gray_to_rgb(gray)
+  rgb_to_cmyk(r, g, b)
+}
+
+///|
+/// Lab → 灰度。
+pub fn lab_to_gray(l : Double, a : Double, b : Double) -> Double {
+  let (r, g, b) = lab_to_rgb(l, a, b)
+  rgb_to_gray(r, g, b)
+}
+
+///|
+/// 灰度 → Lab。
+pub fn gray_to_lab(gray : Double) -> (Double, Double, Double) {
+  let (r, g, b) = gray_to_rgb(gray)
+  rgb_to_lab(r, g, b)
+}
+
+///|
 /// sRGB 传输函数 → 线性光。
 fn linearize(v : Double) -> Double {
   let c = clamp01(v)
