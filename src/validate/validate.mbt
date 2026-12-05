@@ -584,7 +584,7 @@ fn check_layers(
         "图层矩形超出画布（PSD 允许超出，仅提示）",
       )
     }
-    if record.name().length() == 0 {
+    if record.display_name().length() == 0 {
       add(report, Info, "layer/name", field, 0L, "图层名为空")
     }
     if !@spec.BlendMode::is_valid_key(record.blend_key()) {
@@ -829,7 +829,7 @@ fn layer_names(data : Bytes) -> Array[String] {
   for record in lam.layer_info().layers() {
     let rect = record.rect()
     out.push(
-      "\{record.name()}[\{rect.width()}×\{rect.height()},\{record.channels().length()}ch]",
+      "\{record.display_name()}[\{rect.width()}×\{rect.height()},\{record.channels().length()}ch]",
     )
   }
   out

@@ -1367,6 +1367,9 @@ fn print_usage() -> Unit {
   println("  help           显示本说明")
   println("")
   println("所有命令都支持 --json 机器可读输出。")
+  println(
+    "退出码：0 表示成功；1 表示命令失败（含 check 发现结构性错误）。",
+  )
   println("")
   println("示例：")
   println("  moon run src/cli --target js -- info sample.psd")

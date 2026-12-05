@@ -6,7 +6,8 @@
 /// 只有真实标志的 `parameters_applied` 置位时才使用 `-3`，否则用 `-2`。
 ///
 /// 取值语义：样本按位深归一化到 [0, 1]，1 表示完全显示；反相取 `1 - value`；
-/// 停用时恒为 1；矩形为空或只有蒙版头时一律取默认颜色（0 或 255）。
+/// 停用时 `sample` / `coverage_mean` 恒为 1（`raw_coverage_mean` 例外，仍返回
+/// 磁盘上的原始覆盖度）；矩形为空或只有蒙版头时一律取默认颜色（0 或 255）。
 /// 蒙版矩形按规范是**文档绝对坐标**，`is_relative` 在实测文件里不改变矩形语义。
 pub struct MaskPixels {
   rect : @layer.LayerRect
