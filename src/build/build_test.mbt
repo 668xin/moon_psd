@@ -145,6 +145,26 @@ test "build/brightness_adjustment" {
 }
 
 ///|
+test "build/reject_invalid_blend" {
+  let result = @build.parse_spec(
+    "canvas 1 1\nlayer A 0 0 1 1 0 0 0 255 blend=hlit\n",
+  )
+  assert_true(
+    match result {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+}
+
+///|
+test "build/accept_valid_blend" {
+  let bytes = build_from("canvas 1 1\nlayer A 0 0 1 1 0 0 0 255 blend=hLit\n")
+  let report = @validate.validate(bytes)
+  assert_eq(report.error_count(), 0)
+}
+
+///|
 test "build/check_generated_file" {
   let bytes = build_from(
     "canvas 6 4\nlayer A 0 0 6 4 1 2 3 255\nlayer B 1 1 2 2 9 9 9 128\n",

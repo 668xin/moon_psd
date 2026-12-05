@@ -281,6 +281,8 @@ adjustment "Brightness" 0 0 200 150 kind=brightness brightness=20 contrast=10
 ```
 
 坐标统一是「左上角 x y + 宽高 w h」。可选的 `hidden` / `clipping` 分别对应隐藏与剪贴。
+`blend=` 只接受 PSD 的混合键（`norm`、`mul`、`scrn`、`hLit`、`sLit` 等，
+完整集合见 `src/build/build.mbt`）；拼错会直接报错，避免生成打不开的文件。
 
 `roundtrip` 执行 `parse → write → parse`，同时比对结构字段与逐通道像素：
 

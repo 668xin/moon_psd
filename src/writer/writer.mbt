@@ -316,7 +316,7 @@ pub fn LayerStack::to_bytes(self : LayerStack, is_psb : Bool) -> Bytes {
   write_length(out, body.length().to_int64(), is_psb)
   out.write_bytes(body.to_bytes())
   out.write_u32_be(0L)
-  out.write_bytes(tagged_blocks_bytes(self.tags, is_psb))
+  out.write_bytes(tagged_blocks_bytes(self.tags, is_psb, 4))
   out.to_bytes()
 }
 
@@ -375,7 +375,8 @@ pub fn write_layer_and_mask(
   let mask = lam.global_mask()
   out.write_u32_be(mask.raw.length().to_int64())
   out.write_bytes(mask.raw)
-  out.write_bytes(tagged_blocks_of(lam.additional_blocks().items(), is_psb))
+  // Layer and Mask 级别的附加块按 4 字节补齐（psd-tools 读取时 padding=4）。
+  out.write_bytes(tagged_blocks_of(lam.additional_blocks().items(), is_psb, 4))
   Ok(out.to_bytes())
 }
 
@@ -492,7 +493,8 @@ fn layer_record_of(layer : LayerSpec, is_psb : Bool) -> Bytes {
   extra.write_u32_be_i32(layer.blending_ranges.length())
   extra.write_bytes(layer.blending_ranges)
   write_layer_name(extra, layer.name)
-  extra.write_bytes(tagged_blocks_bytes(layer.tags, is_psb))
+  // 图层记录内的附加块不补齐（psd-tools 读取时 padding=1）。
+  extra.write_bytes(tagged_blocks_bytes(layer.tags, is_psb, 0))
   w.write_u32_be_i32(extra.length())
   w.write_bytes(extra.to_bytes())
   w.to_bytes()
@@ -528,7 +530,7 @@ fn parsed_record_bytes(record : @layer.LayerRecord, is_psb : Bool) -> Bytes {
   extra.write_u32_be_i32(record.blending_ranges().length())
   extra.write_bytes(record.blending_ranges())
   write_layer_name(extra, record.name())
-  extra.write_bytes(tagged_blocks_of(record.tagged_blocks(), is_psb))
+  extra.write_bytes(tagged_blocks_of(record.tagged_blocks(), is_psb, 0))
   extra.write_bytes(record.extra_trailing())
   w.write_u32_be_i32(extra.length())
   w.write_bytes(extra.to_bytes())
@@ -537,32 +539,59 @@ fn parsed_record_bytes(record : @layer.LayerRecord, is_psb : Bool) -> Bytes {
 
 ///|
 /// 序列化一组新建附加信息块，每块补齐到 4 字节。
-fn tagged_blocks_bytes(tags : Array[(String, Bytes)], is_psb : Bool) -> Bytes {
+fn tagged_blocks_bytes(
+  tags : Array[(String, Bytes)],
+  is_psb : Bool,
+  padding : Int32,
+) -> Bytes {
   let w = @io.Writer::new()
   for tag in tags {
-    write_tagged_block(w, @spec.signature_resource, tag.0, tag.1, is_psb)
+    write_tagged_block(
+      w,
+      @spec.signature_resource,
+      tag.0,
+      tag.1,
+      is_psb,
+      padding,
+    )
   }
   w.to_bytes()
 }
 
 ///|
 /// 序列化解析出的附加信息块，保留原签名。
-fn tagged_blocks_of(blocks : Array[@layer.TaggedBlock], is_psb : Bool) -> Bytes {
+fn tagged_blocks_of(
+  blocks : Array[@layer.TaggedBlock],
+  is_psb : Bool,
+  padding : Int32,
+) -> Bytes {
   let w = @io.Writer::new()
   for block in blocks {
-    write_tagged_block(w, block.signature(), block.key(), block.data(), is_psb)
+    write_tagged_block(
+      w,
+      block.signature(),
+      block.key(),
+      block.data(),
+      is_psb,
+      padding,
+    )
   }
   w.to_bytes()
 }
 
 ///|
-/// 写一个附加信息块：签名 + tag + 长度 + 数据 + 4 字节对齐。
+/// 写一个附加信息块：签名 + tag + 长度 + 数据 + 对齐。
+///
+/// 对齐宽度取决于所在位置：图层记录内的块不补齐（psd-tools 用 padding=1），
+/// Layer and Mask 级别的块补到 4 字节。`luni` 等偶数长度数据若在记录内被多补
+/// 2 个 0，后续 `lsct` 签名就会错位。
 fn write_tagged_block(
   w : @io.Writer,
   signature : Bytes,
   key : String,
   data : Bytes,
   is_psb : Bool,
+  padding : Int32,
 ) -> Unit {
   w.write_bytes(signature)
   w.write_bytes(fourcc(key))
@@ -573,7 +602,9 @@ fn write_tagged_block(
     w.write_u32_be_i32(data.length())
   }
   w.write_bytes(data)
-  pad4(w)
+  if padding == 4 {
+    pad4(w)
+  }
 }
 
 ///|

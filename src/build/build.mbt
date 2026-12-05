@@ -260,7 +260,14 @@ fn apply_line(
     }
     "layer" => {
       let line = match parse_pixel(tokens) {
-        Some(v) => v
+        Some(v) => {
+          if !is_supported_blend(v.blend) {
+            return fail(
+              "blend 键无效：\{v.blend}（需为 PSD 混合键，如 norm、mul、scrn、hLit）",
+            )
+          }
+          v
+        }
         None =>
           return fail(
             "layer 语法：layer 名字 x y w h r g b [a] [opacity=] [blend=] [hidden] [clipping]",
@@ -357,6 +364,42 @@ fn color_at(value : String) -> (Int32, Int32, Int32)? {
     None => return None
   }
   Some((red, green, blue))
+}
+
+///|
+/// `blend=` 可用的 PSD 混合键集合。3 字符形式写盘时由 4CC 补空格。
+fn is_supported_blend(key : String) -> Bool {
+  match key {
+    "pass"
+    | "norm"
+    | "diss"
+    | "dark"
+    | "mul"
+    | "idiv"
+    | "lbrn"
+    | "dkCl"
+    | "lite"
+    | "scrn"
+    | "div"
+    | "lddg"
+    | "lgCl"
+    | "over"
+    | "sLit"
+    | "hLit"
+    | "vLit"
+    | "lLit"
+    | "pLit"
+    | "hMix"
+    | "diff"
+    | "smud"
+    | "fsub"
+    | "fdiv"
+    | "hue"
+    | "sat"
+    | "colr"
+    | "lum" => true
+    _ => false
+  }
 }
 
 ///|
