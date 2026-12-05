@@ -203,7 +203,13 @@ match result {
 
 默认画布像素上限 4,194,304（2048 × 2048），超过时返回 `Err` 而不是耗尽内存。
 当前简化：调整层 / 文字层按「像素数据无关」跳过，不做效果渲染；图层组蒙版只给警告；
-`Mtrn` / `Mt16` / `Mt32` 是合并结果，不参与逐层合成。
+`Mtrn` / `Mt16` / `Mt32` 是合并结果，不参与逐层合成。文件没有图层记录时画布保持全透明，
+并在 `warnings()` 里说明原因（合并图像在 Image Data 分区，本函数按职责不读）。
+**位深与色彩**：`to_rgba8()` 把样本按位深线性缩放到 0–255（1 位按位取 0/1，16 位除以 65535，
+32 位浮点直接乘 255 并钳位），**不套 sRGB 传输曲线、不做 ICC 转换**。因此 32 位浮点文档
+导出成 PNG 会比 Photoshop 显示得更暗——这与 psd-tools 的 `composite(apply_icc=False)`
+逐像素一致（实测最大差 1）；要拿到显示效果，需自行对线性值套传递函数（例如 psd-tools
+`apply_icc=True` 的结果）。
 
 ## 校验、导出与生成
 
@@ -241,7 +247,11 @@ moon run src/cli --target js -- diff before.psd after.psd
 | header.width | 100 | 120 |
 ```
 
-`dump` 把某一层的像素（含蒙版）解码成 PNG。序号是图层记录顺序，从 0 开始：
+所有命令的退出码：`0` 表示成功；`1` 表示命令没能完成（找不到文件、解析失败、写盘失败、
+参数不合法），或 `check` 发现结构性错误——CI 里可以直接用 `check` 当门禁。
+
+`dump` 把某一层的像素（含蒙版）解码成 PNG。序号是图层记录顺序，从 0 开始
+（32 位文档按线性值映射到 8 位，见上一节「位深与色彩」）：
 
 ```bash
 moon run src/cli --target js -- dump sample.psd 0 out.png
@@ -259,6 +269,7 @@ moon run src/cli --target js -- build examples/specs/demo.txt out.psd
 canvas 200 150          # 画布尺寸（必须）
 mode rgb                # rgb | gray
 format psd              # psd | psb
+depth 8                 # 目前只支持 8；读取侧支持 1 / 8 / 16 / 32
 background 24 24 24     # 合并图像底色；给 4 个分量即带 alpha
 
 layer "Background" 0 0 200 150 24 24 24 255 opacity=255 blend=norm

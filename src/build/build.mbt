@@ -147,10 +147,16 @@ pub fn parse_spec(text : String) -> Result[BuildSpec, @error.PsdError] {
     }
     match apply_line(spec, tokens) {
       Ok(has_canvas) => if has_canvas { canvas_set = true }
-      Err(e) =>
+      Err(e) => {
+        // 只取内层文案：`PsdError` 的 Show 会再加一层 "malformed structure:"。
+        let detail = match e {
+          @error.PsdError::Malformed(message) => message
+          other => Show::to_string(other)
+        }
         return Err(
-          @error.PsdError::Malformed("build line \{line_number}: \{e}"),
+          @error.PsdError::Malformed("build line \{line_number}: \{detail}"),
         )
+      }
     }
   }
   if !canvas_set && (spec.width <= 0 || spec.height <= 0) {
@@ -234,7 +240,7 @@ fn apply_line(
       }
       spec.depth = match depth {
         8 => @spec.Depth::Bit8
-        _ => return fail("build 只支持 8 位描述文件")
+        _ => return fail("depth 只支持 8")
       }
       Ok(false)
     }
@@ -904,5 +910,5 @@ fn split_char(text : String, separator : Char) -> Array[String] {
 ///|
 /// 构造一条带定位的错误。
 fn fail(message : String) -> Result[Bool, @error.PsdError] {
-  Err(@error.PsdError::Malformed("build: \{message}"))
+  Err(@error.PsdError::Malformed(message))
 }

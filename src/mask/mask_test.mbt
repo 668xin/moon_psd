@@ -74,6 +74,22 @@ test "mask/disabled" {
   assert_close(mask.sample(10, 20), 1.0)
   assert_close(mask.sample(0, 0), 1.0)
   assert_close(mask.coverage_mean(), 1.0)
+  // 停用只影响合成语义，磁盘上的原始覆盖度仍可查。
+  assert_close(
+    mask.raw_coverage_mean(),
+    (0.0 + 128.0 / 255.0 + 1.0 + 64.0 / 255.0) / 4.0,
+  )
+  assert_true(mask.is_disabled())
+  assert_false(mask.inverted())
+  assert_close(mask.default_color(), 1.0)
+  assert_eq(mask.rect().top(), 10)
+  assert_eq(mask.rect().left(), 20)
+  assert_eq(mask.rect().width(), 2)
+  let has_data = match mask.data() {
+    Some(_) => true
+    None => false
+  }
+  assert_true(has_data)
 }
 
 ///|

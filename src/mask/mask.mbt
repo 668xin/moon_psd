@@ -31,6 +31,39 @@ pub fn MaskPixels::new(
 }
 
 ///|
+/// 蒙版矩形（文档绝对坐标）。
+pub fn MaskPixels::rect(self : MaskPixels) -> @layer.LayerRect {
+  self.rect
+}
+
+///|
+/// 解码后的蒙版通道数据。`None` 表示只有蒙版头、没有像素（常量蒙版）。
+pub fn MaskPixels::data(self : MaskPixels) -> @channel.ChannelData? {
+  self.data
+}
+
+///|
+/// 蒙版是否反相。反相已经体现在 `sample` 的取值里，这里只做查询。
+pub fn MaskPixels::inverted(self : MaskPixels) -> Bool {
+  self.inverted
+}
+
+///|
+/// 蒙版是否停用。
+///
+/// 停用的蒙版在合成中不生效，因此 `sample` / `coverage_mean` 一律返回 1；
+/// 若需要文件里存着的原始覆盖度，改用 `raw_coverage_mean`。
+pub fn MaskPixels::is_disabled(self : MaskPixels) -> Bool {
+  self.disabled
+}
+
+///|
+/// 默认颜色（矩形外与常量蒙版的取值，已归一化到 [0, 1]）。
+pub fn MaskPixels::default_color(self : MaskPixels) -> Double {
+  self.default_color
+}
+
+///|
 /// 是否有真实的通道像素。
 pub fn MaskPixels::has_pixels(self : MaskPixels) -> Bool {
   match self.data {
@@ -58,7 +91,29 @@ fn fallback_value(mask : MaskPixels) -> Double {
 }
 
 ///|
-/// 按文档绝对坐标取蒙版值。
+/// 蒙版在文件里存着的取值，忽略停用标志。
+fn sample_stored(mask : MaskPixels, row : Int32, col : Int32) -> Double {
+  if mask.rect.is_empty() {
+    return fallback_value(mask)
+  }
+  if row < mask.rect.top() ||
+    row >= mask.rect.bottom() ||
+    col < mask.rect.left() ||
+    col >= mask.rect.right() {
+    return fallback_value(mask)
+  }
+  match mask.data {
+    None => fallback_value(mask)
+    Some(data) =>
+      match data.sample_at(row - mask.rect.top(), col - mask.rect.left()) {
+        None => fallback_value(mask)
+        Some(value) => if mask.inverted { 1.0 - value } else { value }
+      }
+  }
+}
+
+///|
+/// 按文档绝对坐标取蒙版值。停用的蒙版恒为 1（合成语义）。
 pub fn MaskPixels::sample(
   self : MaskPixels,
   row : Int32,
@@ -67,23 +122,7 @@ pub fn MaskPixels::sample(
   if self.disabled {
     return 1.0
   }
-  if self.rect.is_empty() {
-    return fallback_value(self)
-  }
-  if row < self.rect.top() ||
-    row >= self.rect.bottom() ||
-    col < self.rect.left() ||
-    col >= self.rect.right() {
-    return fallback_value(self)
-  }
-  match self.data {
-    None => fallback_value(self)
-    Some(data) =>
-      match data.sample_at(row - self.rect.top(), col - self.rect.left()) {
-        None => fallback_value(self)
-        Some(value) => if self.inverted { 1.0 - value } else { value }
-      }
-  }
+  sample_stored(self, row, col)
 }
 
 ///|
@@ -107,8 +146,20 @@ pub fn MaskPixels::sample_count(self : MaskPixels) -> Int64 {
 }
 
 ///|
-/// 蒙版矩形内的平均取值。用于 CLI 摘要与合成诊断。
+/// 蒙版矩形内的平均取值。用于 CLI 摘要与合成诊断，停用时恒为 1。
 pub fn MaskPixels::coverage_mean(self : MaskPixels) -> Double {
+  if self.disabled {
+    return 1.0
+  }
+  self.raw_coverage_mean()
+}
+
+///|
+/// 蒙版矩形内的平均取值，**忽略停用标志**。
+///
+/// 停用蒙版在文件里仍然存着像素；`coverage_mean` 为了贴合合成语义返回 1，
+/// 这个函数如实反映磁盘上的数据，用于导出与诊断。
+pub fn MaskPixels::raw_coverage_mean(self : MaskPixels) -> Double {
   let count = self.sample_count()
   if count == 0L {
     return fallback_value(self)
@@ -116,7 +167,8 @@ pub fn MaskPixels::coverage_mean(self : MaskPixels) -> Double {
   let mut sum = 0.0
   for row in 0..<self.rect.height() {
     for col in 0..<self.rect.width() {
-      sum = sum + self.sample(self.rect.top() + row, self.rect.left() + col)
+      sum = sum +
+        sample_stored(self, self.rect.top() + row, self.rect.left() + col)
     }
   }
   sum / count.to_double()

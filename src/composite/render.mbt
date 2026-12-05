@@ -114,6 +114,16 @@ pub fn composite(
     state.warnings.push(diagnostic)
   }
   render_nodes(tree.roots(), canvas, state)
+  if state.drawn == 0 {
+    // 空画布是最容易被误判成「库坏了」的结果，明确说清原因。
+    state.warnings.push(
+      if info.layers().length() == 0 {
+        "合成: 文件没有图层记录，画布保持全透明；需要合并图像请读 Image Data 分区"
+      } else {
+        "合成: 没有任何图层参与合成，画布保持全透明"
+      },
+    )
+  }
   Ok({
     canvas,
     drawn_layers: state.drawn,

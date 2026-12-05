@@ -241,6 +241,12 @@ test "composite/empty_document" {
   assert_eq(rendered.canvas().width(), 2)
   let (_, _, _, a) = rendered.canvas().rgba_at(0, 0)
   assert_close(a, 0.0)
+  // 空画布要说明原因，避免用户误判成库坏了。
+  assert_eq(rendered.warnings().length(), 1)
+  assert_eq(
+    rendered.warnings()[0],
+    "合成: 文件没有图层记录，画布保持全透明；需要合并图像请读 Image Data 分区",
+  )
   // 非法尺寸直接报错，不做静默纠正。
   let invalid = @composite.composite(
     @layer.LayerInfo::empty(),

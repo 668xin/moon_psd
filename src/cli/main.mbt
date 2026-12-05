@@ -9,17 +9,51 @@
 /// `build` / `check` / `extract` 随 S6–S8 补上。
 
 ///|
-/// 读取整份文件。路径不存在或不可读时抛出，由 `main` 之外的调用点决定语义。
-extern "js" fn read_file(path : String) -> Bytes =
-  #|(path) => {
-  #|  const fs = require("fs");
-  #|  return new Uint8Array(fs.readFileSync(String(path)));
-  #|}
+/// 文件是否存在。缺失文件要在读之前判断，避免把宿主异常抛给用户。
+extern "js" fn file_exists(path : String) -> Bool =
+  #|(path) => require("fs").existsSync(String(path))
+
+///|
+/// 读取整份文件。
+extern "js" fn read_file_raw(path : String) -> Bytes =
+  #|(path) => new Uint8Array(require("fs").readFileSync(String(path)))
 
 ///|
 /// 按 UTF-8 读取文本文件（描述文件用）。
-extern "js" fn read_text_file(path : String) -> String =
+extern "js" fn read_text_file_raw(path : String) -> String =
   #|(path) => require("fs").readFileSync(String(path), "utf8")
+
+///|
+/// 设置进程退出码，让脚本与 CI 能判断命令是否成功。
+extern "js" fn set_exit_code(code : Int32) -> Unit =
+  #|(code) => { process.exitCode = code }
+
+///|
+/// 打印一行错误并把退出码置为 1。所有「命令没能完成」的分支都走这里。
+fn fail(message : String) -> Unit {
+  println(message)
+  set_exit_code(1)
+}
+
+///|
+/// 读文件；不存在时打印一行错误并置退出码，调用方直接 `return`。
+fn read_file(path : String) -> Bytes? {
+  if !file_exists(path) {
+    fail("error: 找不到文件 \{path}")
+    return None
+  }
+  Some(read_file_raw(path))
+}
+
+///|
+/// 读文本文件，语义同 `read_file`。
+fn read_text_file(path : String) -> String? {
+  if !file_exists(path) {
+    fail("error: 找不到文件 \{path}")
+    return None
+  }
+  Some(read_text_file_raw(path))
+}
 
 ///|
 /// 毫秒级时间戳，用于 `bench`。
@@ -27,11 +61,26 @@ extern "js" fn now_ms() -> Double =
   #|() => Date.now()
 
 ///|
-/// 写出二进制文件。
-extern "js" fn write_file(path : String, data : Bytes) -> Unit =
+/// 写出二进制文件，失败（目录不存在、无权限）时返回 false。
+extern "js" fn write_file_raw(path : String, data : Bytes) -> Bool =
   #|(path, data) => {
-  #|  require("fs").writeFileSync(String(path), Buffer.from(data));
+  #|  try {
+  #|    require("fs").writeFileSync(String(path), Buffer.from(data));
+  #|    return true;
+  #|  } catch (e) {
+  #|    return false;
+  #|  }
   #|}
+
+///|
+/// 写文件；失败时打印一行错误并置退出码。
+fn write_file(path : String, data : Bytes) -> Bool {
+  if write_file_raw(path, data) {
+    return true
+  }
+  fail("error: 无法写入文件 \{path}")
+  false
+}
 
 ///|
 /// 程序入口。
@@ -45,14 +94,14 @@ fn main {
   let json = has_flag(args, "--json")
   if command == "info" {
     if args.length() < 2 {
-      println("error: info 需要一个文件路径")
+      fail("error: info 需要一个文件路径")
       print_usage()
       return
     }
     cmd_info(args[1], json)
   } else if command == "layers" {
     if args.length() < 2 {
-      println("error: layers 需要一个文件路径")
+      fail("error: layers 需要一个文件路径")
       print_usage()
       return
     }
@@ -60,56 +109,56 @@ fn main {
     cmd_layers(args[1], show_tags, json)
   } else if command == "channels" {
     if args.length() < 2 {
-      println("error: channels 需要一个文件路径")
+      fail("error: channels 需要一个文件路径")
       print_usage()
       return
     }
     cmd_channels(args[1], json)
   } else if command == "validate" || command == "check" {
     if args.length() < 2 {
-      println("error: check 需要一个文件路径")
+      fail("error: check 需要一个文件路径")
       print_usage()
       return
     }
     cmd_validate(args[1], json)
   } else if command == "diff" {
     if args.length() < 3 {
-      println("error: diff 需要两个文件路径")
+      fail("error: diff 需要两个文件路径")
       print_usage()
       return
     }
     cmd_diff(args[1], args[2], json)
   } else if command == "dump" {
     if args.length() < 4 {
-      println("error: dump 需要 <文件> <图层序号> <输出.png>")
+      fail("error: dump 需要 <文件> <图层序号> <输出.png>")
       print_usage()
       return
     }
     cmd_dump(args[1], args[2], args[3], json)
   } else if command == "build" {
     if args.length() < 3 {
-      println("error: build 需要 <描述文件> <输出.psd>")
+      fail("error: build 需要 <描述文件> <输出.psd>")
       print_usage()
       return
     }
     cmd_build(args[1], args[2], json)
   } else if command == "roundtrip" {
     if args.length() < 2 {
-      println("error: roundtrip 需要一个文件路径")
+      fail("error: roundtrip 需要一个文件路径")
       print_usage()
       return
     }
     cmd_roundtrip(args[1], json)
   } else if command == "rewrite" {
     if args.length() < 3 {
-      println("error: rewrite 需要 <输入> <输出>")
+      fail("error: rewrite 需要 <输入> <输出>")
       print_usage()
       return
     }
     cmd_rewrite(args[1], args[2], json)
   } else if command == "bench" {
     if args.length() < 2 {
-      println("error: bench 需要一个文件路径")
+      fail("error: bench 需要一个文件路径")
       print_usage()
       return
     }
@@ -125,7 +174,7 @@ fn main {
   } else if command == "help" || command == "--help" || command == "-h" {
     print_usage()
   } else {
-    println("error: 未知命令 \{command}")
+    fail("error: 未知命令 \{command}")
     print_usage()
   }
 }
@@ -144,7 +193,10 @@ fn has_flag(args : Array[String], flag : String) -> Bool {
 ///|
 /// `info`：打印文件头、四分区布局、色彩模式数据与图像资源摘要。
 fn cmd_info(path : String, json : Bool) -> Unit {
-  let data = read_file(path)
+  let data = match read_file(path) {
+    None => return
+    Some(value) => value
+  }
   if json {
     print_info_json(path, data)
     return
@@ -186,7 +238,7 @@ fn cmd_info(path : String, json : Bool) -> Unit {
   let resources = match
     @resource.ImageResources::parse_at(section, layout.image_resources.offset) {
     Err(e) => {
-      println("图像资源解析失败  \{e}")
+      fail("图像资源解析失败  \{e}")
       return
     }
     Ok(r) => r
@@ -219,7 +271,10 @@ fn cmd_info(path : String, json : Bool) -> Unit {
 ///|
 /// `layers`：打印图层树与每层摘要。`show_tags` 为真时逐层展开附加信息块。
 fn cmd_layers(path : String, show_tags : Bool, json : Bool) -> Unit {
-  let data = read_file(path)
+  let data = match read_file(path) {
+    None => return
+    Some(value) => value
+  }
   if json {
     print_layers_json(path, data, show_tags)
     return
@@ -284,7 +339,10 @@ fn cmd_layers(path : String, show_tags : Bool, json : Bool) -> Unit {
 /// 蒙版通道（-2 / -3）的尺寸取**蒙版矩形**，与图层矩形通常不同；
 /// 空蒙版只有 2 字节压缩方式，没有像素可解码。
 fn cmd_channels(path : String, json : Bool) -> Unit {
-  let data = read_file(path)
+  let data = match read_file(path) {
+    None => return
+    Some(value) => value
+  }
   if json {
     print_channels_json(path, data)
     return
@@ -613,23 +671,45 @@ fn user_args() -> Array[String] {
 ///|
 /// `validate`：分级打印结构问题，`--json` 输出机器可读报告。
 fn cmd_validate(path : String, json : Bool) -> Unit {
-  let data = read_file(path)
+  let data = match read_file(path) {
+    None => return
+    Some(value) => value
+  }
   let report = @validate.validate(data)
   if json {
     println(report.to_json())
-    return
+  } else {
+    println("moon_psd validate")
+    println("")
+    println("文件      \{path}")
+    println(report.to_text())
   }
-  println("moon_psd validate")
-  println("")
-  println("文件      \{path}")
-  println(report.to_text())
+  // 有结构性错误时退出码置 1，让 CI 能直接用 check 当门禁；警告与提示不影响退出码。
+  if report.error_count() > 0 {
+    set_exit_code(1)
+  }
 }
 
 ///|
 /// `diff`：两份文件的结构差分，输出 Markdown。
 fn cmd_diff(left_path : String, right_path : String, json : Bool) -> Unit {
-  let left = read_file(left_path)
-  let right = read_file(right_path)
+  let left = match read_file(left_path) {
+    None => return
+    Some(value) => value
+  }
+  let right = match read_file(right_path) {
+    None => return
+    Some(value) => value
+  }
+  // 差分只对能正常解析的文件有意义；解析失败按命令失败处理，避免输出「0 项差异」。
+  match load_header_layout(left_path, left, json) {
+    None => return
+    Some(_) => ()
+  }
+  match load_header_layout(right_path, right, json) {
+    None => return
+    Some(_) => ()
+  }
   let diffs = @validate.diff_documents(left, right)
   if json {
     let out = StringBuilder()
@@ -898,12 +978,15 @@ fn cmd_dump(
 ) -> Unit {
   let index = match parse_int_text(index_text) {
     None => {
-      println("error: 图层序号必须是整数")
+      fail("error: 图层序号必须是整数")
       return
     }
     Some(v) => v
   }
-  let data = read_file(path)
+  let data = match read_file(path) {
+    None => return
+    Some(value) => value
+  }
   let doc = match load_document(path, data, false) {
     Some(v) => v
     None => return
@@ -912,7 +995,7 @@ fn cmd_dump(
   let lam = doc.layer_and_mask
   let records = lam.layer_info().layers()
   if index < 0 || index >= records.length() {
-    println(
+    fail(
       "error: 图层序号 \{index} 越界（共 \{records.length()} 条记录）",
     )
     return
@@ -927,11 +1010,11 @@ fn cmd_dump(
       16_777_216,
     ) {
     Err(e) => {
-      println("图层像素解码失败  \{e}")
+      fail("图层像素解码失败  \{e}")
       return
     }
     Ok(None) => {
-      println(
+      fail(
         "error: 图层 \{record.display_name()} 没有可导出的像素（组标记或文字/调整层）",
       )
       return
@@ -941,12 +1024,14 @@ fn cmd_dump(
   let rgba = pixels.to_rgba8()
   let png = match @png.encode_rgba8(pixels.width(), pixels.height(), rgba) {
     Err(e) => {
-      println("PNG 编码失败  \{e}")
+      fail("PNG 编码失败  \{e}")
       return
     }
     Ok(v) => v
   }
-  write_file(out_path, png)
+  if !write_file(out_path, png) {
+    return
+  }
   if json {
     println(
       "{\"file\":\"\{json_escape(path)}\",\"layer\":\{index},\"name\":\"\{json_escape(record.display_name())}\",\"width\":\{pixels.width()},\"height\":\{pixels.height()},\"png_bytes\":\{png.length()},\"output\":\"\{json_escape(out_path)}\"}",
@@ -961,22 +1046,27 @@ fn cmd_dump(
 ///|
 /// `build`：把描述文件编译成 PSD / PSB。
 fn cmd_build(spec_path : String, out_path : String, json : Bool) -> Unit {
-  let text = read_text_file(spec_path)
+  let text = match read_text_file(spec_path) {
+    None => return
+    Some(value) => value
+  }
   let spec = match @build.parse_spec(text) {
     Err(e) => {
-      println("描述文件解析失败  \{e}")
+      fail("描述文件解析失败  \{e}")
       return
     }
     Ok(v) => v
   }
   let bytes = match @build.build_document(spec) {
     Err(e) => {
-      println("生成失败  \{e}")
+      fail("生成失败  \{e}")
       return
     }
     Ok(v) => v
   }
-  write_file(out_path, bytes)
+  if !write_file(out_path, bytes) {
+    return
+  }
   if json {
     println(
       "{\"ok\":true,\"output\":\"\{json_escape(out_path)}\",\"bytes\":\{bytes.length()},\"width\":\{spec.width()},\"height\":\{spec.height()},\"psb\":\{if spec.is_psb() { "true" } else { "false" }},\"items\":\{spec.items().length()}}",
@@ -991,9 +1081,12 @@ fn cmd_build(spec_path : String, out_path : String, json : Bool) -> Unit {
 ///|
 /// `roundtrip`：`parse → write → parse` 的结构与像素一致性。
 fn cmd_roundtrip(path : String, json : Bool) -> Unit {
-  let data = read_file(path)
+  let data = match read_file(path) {
+    None => return
+    Some(value) => value
+  }
   match @roundtrip.verify(data) {
-    Err(e) => println("往返校验失败  \{e}")
+    Err(e) => fail("往返校验失败  \{e}")
     Ok(report) =>
       if json {
         println(report.to_json())
@@ -1064,6 +1157,7 @@ fn json_error(path : String, message : String) -> Unit {
   println(
     "{\"file\":\"\{json_escape(path)}\",\"error\":\"\{json_escape(message)}\"}",
   )
+  set_exit_code(1)
 }
 
 ///|
@@ -1078,7 +1172,7 @@ fn load_header_layout(
       if json {
         json_error(path, "\{e}")
       } else {
-        println("文件头解析失败  \{e}")
+        fail("文件头解析失败  \{e}")
       }
       return None
     }
@@ -1089,7 +1183,7 @@ fn load_header_layout(
       if json {
         json_error(path, "\{e}")
       } else {
-        println("解析失败  \{e}")
+        fail("解析失败  \{e}")
       }
       return None
     }
@@ -1115,7 +1209,7 @@ fn load_document(path : String, data : Bytes, json : Bool) -> DocumentParts? {
       if json {
         json_error(path, "\{e}")
       } else {
-        println("图层解析失败  \{e}")
+        fail("图层解析失败  \{e}")
       }
       return None
     }
@@ -1127,11 +1221,16 @@ fn load_document(path : String, data : Bytes, json : Bool) -> DocumentParts? {
 ///|
 /// `rewrite`：解析后按规范重新序列化，写出一份新文件。
 fn cmd_rewrite(path : String, out_path : String, json : Bool) -> Unit {
-  let data = read_file(path)
+  let data = match read_file(path) {
+    None => return
+    Some(value) => value
+  }
   match @roundtrip.rewrite(data) {
-    Err(e) => println("重写失败  \{e}")
+    Err(e) => fail("重写失败  \{e}")
     Ok(bytes) => {
-      write_file(out_path, bytes)
+      if !write_file(out_path, bytes) {
+        return
+      }
       if json {
         println(
           "{\"ok\":true,\"input\":\"\{json_escape(path)}\",\"output\":\"\{json_escape(out_path)}\",\"input_bytes\":\{data.length()},\"output_bytes\":\{bytes.length()}}",
@@ -1155,10 +1254,13 @@ fn cmd_bench(path : String, iterations_arg : Int32, json : Bool) -> Unit {
   } else {
     iterations_arg
   }
-  let data = read_file(path)
+  let data = match read_file(path) {
+    None => return
+    Some(value) => value
+  }
   let first = match bench_parse(data) {
     Err(e) => {
-      println("解析失败  \{e}")
+      fail("解析失败  \{e}")
       return
     }
     Ok(v) => v
