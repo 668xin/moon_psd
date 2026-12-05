@@ -10,7 +10,7 @@ PSD / PSB 分层图像文档读写引擎，用 [MoonBit](https://www.moonbitlang
 moon add 668xin/moon_psd
 ```
 
-已发布到 mooncakes.io：`668xin/moon_psd@0.1.6`。
+已发布到 mooncakes.io：`668xin/moon_psd@0.1.8`。
 
 > 状态：**S0–S8 已完成**。文件头、四分区、色彩模式数据、图像资源块、
 > 图层记录与图层树、蒙版结构与附加信息块已可解析，Raw / RLE / ZIP / ZIP+预测
@@ -23,7 +23,7 @@ moon add 668xin/moon_psd
 > 像素级往返校验；
 > `info` / `layers` / `channels` / `check` / `diff` / `dump` / `build` / `roundtrip` / `rewrite` / `bench`
 > 已全部接入，均支持 `--json`。
-> 259 个测试，`check --deny-warn` 零警告；127 个 psd-tools 真实样本全部解析、
+> 263 个测试，`check --deny-warn` 零警告；127 个 psd-tools 真实样本全部解析、
 > 校验与往返通过，字段级对照无差异（见 [真实样本报告](docs/真实样本报告.md)）。
 
 ## 这是什么
@@ -69,10 +69,15 @@ Moon PSD 的目标是让 MoonBit 程序能够原生地打开、解析、合成�
 `MOON_CORE_OVERRIDE`（指向 registry 里的旧核心库）会让编译器读到不匹配的核心库，
 直接报 10 个错误，典型如 `There is no method ge in trait Compare`。
 
-**2. 所有命令必须带 `--target js`**
+**2. 运行与测试必须带 `--target js`**
 
-本机 wasm 运行时加载失败，默认（wasm-gc）后端会出现测试崩溃 `0xc0000139`、
-`println` 静默丢失。`native` 后端需要系统 C 编译器。
+本机 wasm 运行时加载失败：默认（wasm-gc）后端下 `moon test` / `moon run` 会崩溃
+（`0xc0000139`）或直接卡住不输出，`println` 也会静默丢失。`native` 后端需要系统 C 编译器。
+
+但**编译**不受影响：`moon check --target wasm-gc` 与 `moon build --target wasm-gc`
+实测都能通过（库层不做文件 IO、不依赖宿主）。只有 `src/cli` 与 4 个示例通过
+`extern "js"` 调宿主 `fs`，因此它们的 `moon.pkg` 声明了 `supported_targets = "+js"`，
+其它后端会直接跳过这些包而不是「编译通过、运行期崩溃」。
 
 ```bash
 source env.sh      # bash
@@ -88,6 +93,24 @@ moon check --target js
 moon build --target js
 moon test  --target js
 moon fmt   --check
+```
+
+## 获取真实样本（可选）
+
+`tests/fixtures/` **不随仓库分发**（约 26 MB 二进制，版权归各样本作者），已写进 `.gitignore`，
+所以全新克隆里没有样本。单元测试不依赖它们（只用手工拼出的字节），`moon test` 可直接跑通；
+真实样本回归需要自己下载：
+
+```bash
+python scripts/fetch_fixtures.py   # 拉取 psd-tools 语料到 tests/fixtures/
+python scripts/corpus.py           # 127 样本解析 / 校验 / 往返，并重写 docs/真实样本报告.md
+```
+
+没有样本时，用描述文件现场生成一个来体验全部命令：
+
+```bash
+moon run src/cli --target js -- build examples/specs/demo.txt sample.psd
+moon run src/cli --target js -- info sample.psd
 ```
 
 ## 快速开始
@@ -304,6 +327,8 @@ moon run src/cli --target js -- bench sample.psd 10
 ```
 
 四个可运行示例在 `examples/`：读图层树、导出图层 PNG、从描述文件生成、结构校验报告。
+前两个与第四个需要 `tests/fixtures/` 里的样本（先运行 `python scripts/fetch_fixtures.py`），
+第三个只用仓库内的 `examples/specs/demo.txt`。
 
 ```bash
 moon run examples/read_tree --target js -- tests/fixtures/group.psd

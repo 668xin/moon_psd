@@ -49,3 +49,55 @@ jobs:
 
       - name: Format check
         run: moon fmt --check
+
+      - name: CLI smoke test
+        # 真实语料不入库（见 README「获取真实样本」），所以这里用描述文件现场生成
+        # 一份 PSD，把 CLI 全链路跑一遍：生成 → 解析 → 校验 → 往返 → 导出 → 差分。
+        # 这样「CI 绿」才等于「文件读写与写回真的可用」，而不只是单元测试通过。
+        shell: bash
+        run: |
+          set -euo pipefail
+          moon run src/cli --target js -- build examples/specs/demo.txt smoke.psd
+          moon run src/cli --target js -- info smoke.psd
+          moon run src/cli --target js -- layers smoke.psd --tags
+          moon run src/cli --target js -- channels smoke.psd
+          moon run src/cli --target js -- check smoke.psd
+          moon run src/cli --target js -- roundtrip smoke.psd
+          moon run src/cli --target js -- dump smoke.psd 0 smoke.png
+          moon run src/cli --target js -- rewrite smoke.psd rewritten.psd
+          moon run src/cli --target js -- diff smoke.psd rewritten.psd
+          test -s smoke.png
+
+  corpus:
+    # 真实语料回归：127 个 psd-tools 样本约 26 MB，不入库，因此只在手动触发时跑。
+    # 它会重新生成 docs/真实样本报告.md，作为发布前的证据。
+    name: real corpus regression (manual)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MoonBit
+        uses: hustcer/setup-moonbit@v1
+        with:
+          version: latest
+
+      - name: Build CLI
+        # scripts/corpus.py 默认读 _build/js/debug/build/src/cli/cli.js
+        run: moon build src/cli --target js
+
+      - name: Fetch psd-tools corpus
+        run: python scripts/fetch_fixtures.py
+
+      - name: Install psd-tools (field-level reference)
+        run: python -m pip install "psd-tools==1.27.0"
+
+      - name: Regress
+        run: python scripts/corpus.py
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-report
+          path: docs/真实样本报告.md

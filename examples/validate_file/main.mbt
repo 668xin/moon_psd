@@ -1,7 +1,7 @@
 ///|
 /// 示例四：结构校验报告。
 ///
-/// 运行：
+/// 运行（`tests/fixtures/` 不入库，需先 `python scripts/fetch_fixtures.py`）：
 ///   moon run examples/validate_file --target js -- tests/fixtures/1layer.psd
 extern "js" fn read_file(path : String) -> Bytes =
   #|(path) => new Uint8Array(require("fs").readFileSync(String(path)))

@@ -1,7 +1,7 @@
 ///|
 /// 示例二：把指定图层导出成 PNG。
 ///
-/// 运行：
+/// 运行（`tests/fixtures/` 不入库，需先 `python scripts/fetch_fixtures.py`）：
 ///   moon run examples/export_layer --target js -- tests/fixtures/2layers.psd 1 out.png
 extern "js" fn read_file(path : String) -> Bytes =
   #|(path) => new Uint8Array(require("fs").readFileSync(String(path)))

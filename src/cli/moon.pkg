@@ -16,3 +16,8 @@ import {
 }
 
 pkgtype(kind: "executable")
+
+// 文件读写走 `extern "js"`（宿主 Node 的 fs），因此只能在 js 后端构建与运行。
+// 声明目标后，其它后端会跳过本包，而不是编译通过后运行期崩溃。
+
+supported_targets = "+js"

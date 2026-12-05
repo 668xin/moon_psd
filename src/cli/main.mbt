@@ -2,11 +2,11 @@
 /// 命令行入口。
 ///
 /// 库层只处理 `Bytes`、不做文件 IO，所有文件读写集中在这一层：
-/// 通过 `extern "js"` 调宿主 Node 的 `fs`。这样库在三个后端都能编译，
-/// 而本机唯一可靠的后端恰好就是 js。
+/// 通过 `extern "js"` 调宿主 Node 的 `fs`。所以库在三个后端都能编译，
+/// 而这个可执行包本身只能在 js 后端构建（见 `moon.pkg` 的 `supported_targets`）。
 ///
-/// 当前只实现 `info`——按计划它是 S1 的里程碑（能打印文件头与四分区）。
-/// `build` / `check` / `extract` 随 S6–S8 补上。
+/// 子命令：`info` / `layers` / `channels` / `check`（同义 `validate`）/ `diff` /
+/// `dump` / `build` / `roundtrip` / `rewrite` / `bench`，全部支持 `--json`。
 
 ///|
 /// 文件是否存在。缺失文件要在读之前判断，避免把宿主异常抛给用户。

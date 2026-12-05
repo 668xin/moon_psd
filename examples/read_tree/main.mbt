@@ -1,7 +1,7 @@
 ///|
 /// 示例一：读取 PSD / PSB 并打印图层树。
 ///
-/// 运行：
+/// 运行（`tests/fixtures/` 不入库，需先 `python scripts/fetch_fixtures.py`）：
 ///   moon run examples/read_tree --target js -- tests/fixtures/group.psd
 extern "js" fn read_file(path : String) -> Bytes =
   #|(path) => new Uint8Array(require("fs").readFileSync(String(path)))

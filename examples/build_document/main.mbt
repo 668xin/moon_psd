@@ -1,7 +1,7 @@
 ///|
 /// 示例三：从描述文件生成多层 PSD。
 ///
-/// 运行：
+/// 运行（描述文件在仓库内，无需外部样本）：
 ///   moon run examples/build_document --target js -- examples/specs/demo.txt out.psd
 extern "js" fn read_text(path : String) -> String =
   #|(path) => require("fs").readFileSync(String(path), "utf8")

@@ -4,3 +4,7 @@ import {
 }
 
 pkgtype(kind: "executable")
+
+// 通过 `extern "js"` 调宿主 fs 读文件，只能跑在 js 后端。
+
+supported_targets = "+js"
